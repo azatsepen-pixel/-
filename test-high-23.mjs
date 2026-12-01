@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {initTable,tableAction,options} from './table.mjs';
+import {onHit} from './abilities.mjs';
+import {extraStart} from './extra.mjs';
+const map=new Map(JSON.parse(fs.readFileSync('cards.json')).map(c=>[c.id,c]));
+const unit=id=>{const [,atk,hp,def]=map.get(id).stats.split('/').map(Number);return {id,atk,baseAtk:atk,hp,maxHp:hp,def,used:false}};
+const p={name:'A',ruler:'П-001',game:{gold:10,faith:10,mana:5,influence:10,hand:['Ю-057'],deck:[]}},q={name:'B',ruler:'П-001',game:{}};const r={players:[p,q]};initTable(r,map);r.phase='battle';const g=p.game;
+g.front[0]=unit('Ю-054');g.front[1]=unit('Ю-001');
+let c=options(r,p,map).special.find(x=>x.kind==='reform'&&x.targetSlot===1&&x.mode==='front:2');assert.ok(c);tableAction(r,p,{action:'extra',...c},map);assert.equal(g.front[2].id,'Ю-001');assert.ok(!options(r,p,map).special.some(x=>x.kind==='reform'));
+tableAction(r,p,{action:'play',index:0,row:'front',slot:1},map);assert.equal(g.front[2].blessings.length,1);assert.equal(g.front[2].blessings[0].atk,2);assert.equal(g.front[1].blessings,undefined);
+const v=unit('Ю-001');onHit(unit('Ю-058'),v,map);assert.equal(v.burn,3);
+g.back[1]=unit('Р-061');g.back[0]=unit('Ю-001');g.back[0].hp=1;extraStart(r,p,map);assert.equal(g.back[0].hp,g.back[0].maxHp);g.hp=5;c=options(r,p,map).special.find(x=>x.kind==='isildur'&&x.mode==='ruler');assert.ok(c);tableAction(r,p,{action:'extra',...c},map);assert.equal(g.hp,30);assert.ok(!options(r,p,map).special.some(x=>x.kind==='isildur'));console.log('4 card mechanic tests passed');
