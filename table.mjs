@@ -10,8 +10,8 @@ function advance(r){let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=
 
 function attack(r,p,b,map){
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
- const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?rank(a,'Приговор'):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen){delete u.frozen;return;}
- if(building){building.hp-=damage;if(building.hp<=0){enemy.discard.push(building.id);enemy.buildings[b.targetSlot]=null;}}else if(v){v.hp-=damage;onHit(u,v,map);const va=map.get(v.id).ability+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0))-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
+ const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0)):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen){delete u.frozen;return;}
+ if(building){building.hp-=damage;if(building.hp<=0){enemy.discard.push(building.id);enemy.buildings[b.targetSlot]=null;}}else if(v){v.hp-=damage;onHit(u,v,map);const va=(v.judgeBy!==undefined?'':map.get(v.id).ability)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0))-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
  else {enemy.hp=Math.max(0,enemy.hp-damage);if(enemy.hp===0){for(const k of resources)g[k]=Math.min(10,g[k]+Math.floor(enemy[k]/2));g.territories+=enemy.territories;}}
  r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
  if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
@@ -23,12 +23,12 @@ export function attackCheck(r,p,b,map){
  const g=p.game,t=r.players[b.target];
  if(!t||t===p||t.game.hp<=0||!['front','back'].includes(b.row)||!Number.isInteger(b.slot))fail('Недопустимая цель');
  const u=g[b.row][b.slot];if(!u||u.used)fail('Юнит не готов');
- const a=map.get(u.id).ability+" "+(u.equipment||[]).map(id=>map.get(id).ability).join(" "), ranged=/Дальний бой/.test(a), enemy=t.game;
+ const a=(u.judgeBy!==undefined?'':map.get(u.id).ability)+" "+(u.equipment||[]).map(id=>map.get(id).ability).join(" "), ranged=/Дальний бой/.test(a), enemy=t.game;
  const front=enemy.front.some(Boolean);const rows=ranged||/Проникновение/.test(a)||!front?['front','back']:['front'];
- const guards=!ranged&&rows.some(row=>enemy[row].some(v=>v&&/Страж/.test(map.get(v.id).ability)));
+ const guards=!ranged&&rows.some(row=>enemy[row].some(v=>v&&(v.judgeBy===undefined&&/Страж/.test(map.get(v.id).ability))));
  let v,def,building;
  if(b.targetRow==='building'){building=enemy.buildings?.[b.targetSlot];if(!building)fail('Нет сооружения');def=building.def;}else if(b.targetRow==='ruler'){if(front)fail('Правитель защищён');if(t.ruler==='П-003')fail('Защита стороны Редании ещё не реализована');def=Number(map.get(t.ruler).stats.match(/(\d+) ЗЩТ/)[1]);}
- else {if(!rows.includes(b.targetRow)||!Number.isInteger(b.targetSlot))fail('Недопустимый ряд');v=enemy[b.targetRow][b.targetSlot];if(!v)fail('Нет цели');if(guards&&!/Страж/.test(map.get(v.id).ability))fail('Сначала Страж');def=stats(enemy,v,b.targetRow,b.targetSlot,r.round,map).def;}
+ else {if(!rows.includes(b.targetRow)||!Number.isInteger(b.targetSlot))fail('Недопустимый ряд');v=enemy[b.targetRow][b.targetSlot];if(!v)fail('Нет цели');if(guards&&!(v.judgeBy===undefined&&/Страж/.test(map.get(v.id).ability)))fail('Сначала Страж');def=stats(enemy,v,b.targetRow,b.targetSlot,r.round,map).def;}
  return {g,t,u,a,ranged,enemy,v,def,building};
 }
 
