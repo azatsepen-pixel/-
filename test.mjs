@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';import {prepare,replace,confirm,canStart} from './setup.mjs';
+const d=Array.from({length:40},(_,i)=>i);let p=prepare([d,d]);assert.equal(p[1].gold,4);assert.equal(p[1].hand.length,7);replace(p[0],0);assert.equal(p[0].attempts,2);replace(p[0],0);replace(p[0],0);assert.equal(p[0].ready,true);assert.equal(p[0].deck.length+p[0].hand.length,40);confirm(p[1]);assert(canStart(p));assert.equal(prepare([d,d,d])[1].gold,2);console.log('OK');
