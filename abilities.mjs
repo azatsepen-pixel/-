@@ -2,7 +2,7 @@ import {morgulServant,isBrokilonUnit,isMonster,isSeaUnit,aliteli,nilfgaard,raceC
 
 export const rank=(a,key)=>{const m=a.match(new RegExp('(?:^|[^А-Яа-яЁё])'+key+' (IV|III|II|I|[0-9]+)(?![I0-9])'));return m?({I:1,II:2,III:3,IV:4}[m[1]]||Number(m[1])):0};
 const units=g=>[...g.front,...g.back].filter(Boolean);
-export const ability=(u,map)=>u.judgeBy!==undefined||u.descentJudgeBy!==undefined||u.morgulJudged?'':map.get(u.id).ability;
+export const ability=(u,map)=>u.judgeBy!==undefined||u.descentJudgeBy!==undefined||u.morgulJudged?'':[map.get(u.id).ability,u.copiedAbility].filter(Boolean).join(', ');
 export function stats(g,u,row,slot,round,map){const a=ability(u,map), allies=units(g).filter(v=>v!==u);let atk=u.atk+(u.blessings||[]).reduce((n,b)=>n+(b.atk||0),0),def=u.def+(u.blessings||[]).reduce((n,b)=>n+(b.def||0),0);const skellige=new Set(['Ю-008','Ю-009','Ю-028','Ю-029','Ю-040']);if(allies.some(v=>skellige.has(v.id)))atk+=rank(a,'Братство');const races={'Ю-001':'человек','Ю-002':'человек','Ю-003':'эльф','Ю-004':'человек','Ю-005':'человек','Ю-006':'человек','Ю-007':'человек','Ю-008':'человек','Ю-009':'человек','Ю-010':'рыболюд','Ю-011':'рыболюд','Ю-012':'дриада','Ю-013':'дриада','Ю-021':'человек','Ю-017':'гоблин','Ю-018':'орк','Ю-020':'дворф','Ю-022':'орк','Ю-023':'краснолюд','Ю-032':'дриада','Ю-042':'энт'};if(races[u.id]&&allies.some(v=>races[v.id]&&races[v.id]!==races[u.id]))atk+=rank(a,'Единство');const sea=g.ruler==='П-005'&&isSeaUnit(u.id);
 const tide=rank(a,'Прилив'),ebb=rank(a,'Отлив');
 if(round%2||(sea&&round<=g.dualTide))atk+=tide+Number(sea&&tide>0)+Number(sea);
@@ -15,6 +15,7 @@ if(morgulServant(u.id)){if(g.morgulFace==='conqueror')atk+=2;if(g.morgulFace==='
 if(g.descent&&/^Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])$/.test(u.id)){atk++;def++;}
 if(g.descentFace==='conqueror')atk+=3;
 if(g.descentFace==='unyielding')def+=3;
+if(u.crypt){atk+=3;def++;}
 if(g.punishingUntil>=round&&aliteli.has(u.id))atk+=3;
 if(g.ruler==='П-009'&&g.hp>0&&g.hp<5&&aliteli.has(u.id))atk+=g.lastMercy?3:2;
 if(sins.has(u.id)){
@@ -33,7 +34,14 @@ if(g.ruler==='П-004'&&nilfgaard.has(u.id))atk+=Math.min(3,Math.floor(g.territor
 const command=Math.max(0,...allies.filter(v=>nilfgaard.has(u.id)&&nilfgaard.has(v.id))
  .map(v=>rank(ability(v,map),'Командование')));
 return {atk:Math.max(0,atk+command-(u.disease?1:0)),def};}
-export function spendMagic(game,cost){
+export const hasSphere=game=>units(game).some(unit=>(unit.equipment||[]).includes('М-063'));
+export const manaCap=game=>hasSphere(game)?20:10;
+export function spendMagic(game,cost,spell=false){
+ if(spell&&hasSphere(game)){
+  if(game.sphereCharges===5&&cost===0)game.sphereCharges=0;
+  else if(cost>0)game.sphereCharges=Math.min(5,(game.sphereCharges||0)+1);
+ }
+
  game.mana-=cost;
  game.magicCardPlayed=true;
  for(const unit of units(game)){
@@ -44,7 +52,7 @@ export function spendMagic(game,cost){
  }
 }
 export function heal(u,n){u.hp=Math.min(u.maxHp,u.hp+n)}
-export function startEffects(g,map){g.magicPlayed=false;g.magicCardPlayed=false;g.spellPlayed=false;g.mana=Math.min(10,g.mana+Math.min(4,units(g).reduce((n,u)=>n+rank(ability(u,map),'Магический источник')+(u.equipment||[]).includes('М-035')*2+(u.equipment||[]).includes('М-048')*2+(u.equipment||[]).includes('М-055')*2,0)));for(const u of units(g)){u.acted=false;u.used=false;u.reformed=false;u.blessings=(u.blessings||[]).filter(b=>!b.ownStart);u.destructionUsed=false;const a=ability(u,map);if(u.burn){hurt(u,u.burn);u.burn=0;}if(u.hp<=0)continue;const brokilon=g.ruler==='П-006'&&isBrokilonUnit(u.id);
+export function startEffects(g,map){g.magicPlayed=false;g.magicCardPlayed=false;g.spellPlayed=false;g.mana=Math.min(manaCap(g),g.mana+Math.min(4,units(g).reduce((n,u)=>n+rank(ability(u,map),'Магический источник')+(u.equipment||[]).includes('М-035')*2+(u.equipment||[]).includes('М-048')*2+(u.equipment||[]).includes('М-055')*2+(u.equipment||[]).includes('М-063')*3,0)));for(const u of units(g)){u.acted=false;u.used=false;u.reformed=false;u.blessings=(u.blessings||[]).filter(b=>!b.ownStart);u.destructionUsed=false;const a=ability(u,map);if(u.burn){hurt(u,u.burn);u.burn=0;}if(u.hp<=0)continue;const brokilon=g.ruler==='П-006'&&isBrokilonUnit(u.id);
 const growth=rank(a,'Разрастание');
 const n=growth+Number(brokilon&&growth>0);if(n&&(u.growth||0)<3){u.growth=(u.growth||0)+1;u.maxHp+=n;u.hp+=n;}const regen=rank(a,'Регенерация');heal(u,Math.max(regen+Number(brokilon&&regen>0),Number(sins.has(u.id)&&sinCount(g)>=4),
  Number(g.ruler==='П-002'&&raceCount(g)>=5)));}sweep(g,map);}
@@ -58,6 +66,9 @@ export function sweep(g,map){for(const row of ['front','back'])for(let i=0;i<4;i
  u.phylacteryUsed=true;
  g[row][i]=null;
  continue;
+}
+if((u.equipment||[]).includes('М-063')&&!units(g).some(v=>v!==u&&v.hp>0&&(v.equipment||[]).includes('М-063'))){
+ g.mana=Math.min(10,g.mana);delete g.sphereCharges;
 }
 if(!u.token){
  if(u.resurrected)(g.resurrectionSpent??=[]).push(u.id);

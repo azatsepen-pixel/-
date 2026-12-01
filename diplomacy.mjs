@@ -14,6 +14,8 @@ const hasPact = (room, a, b) => (room.pacts || []).some(pact =>
 
 export function endPact(room, index) {
   const [pact] = room.pacts.splice(index, 1);
+  for(const player of room.players)for(const unit of [...(player.game.front||[]),...(player.game.back||[])].filter(Boolean))
+    unit.blessings=(unit.blessings||[]).filter(mark=>mark.pact!==pact);
   (room.pactCooldown ??= {})[pairKey(pact.a, pact.b)] = room.round + (room.round >= pact.expires ? 1 : 2);
   return pact;
 }

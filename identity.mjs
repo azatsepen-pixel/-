@@ -2,7 +2,28 @@
 const groups={human:[1,2,4,5,6,7,8,9,19,21,24,25,26,27,28,29,37,38],elf:[3,39,63],fish:[10,11,30,31,41],dryad:[12,13,32],goblin:[17],orc:[18,22],dwarf:[20],red_dwarf:[23],ent:[42]};
 const races=new Map(Object.entries(groups).flatMap(([race,ids])=>ids.map(n=>['Ю-'+String(n).padStart(3,'0'),race])));
 export const raceOf=id=>races.get(id);
-export const conclave=new Set(['М-049','М-050','М-051','М-061']);
+export const conclave=new Set(['М-049','М-050','М-051','М-057']);
+export const elderBlood=new Set(['Ю-063','М-057']);
+const cryptHistory=new WeakMap();
+export function updateCryptBonuses(room){
+ for(const {game} of room.players){
+  const crypt=game.buildings?.find(building=>building?.id==='С-060');
+  for(const unit of [...game.front,...game.back].filter(Boolean)){
+   const active=elderBlood.has(unit.id)&&crypt;
+   if(active&&unit.crypt!==crypt){
+    const previous=unit.crypt;
+    const history=cryptHistory.get(crypt)||new WeakSet();
+    if(!previous)unit.maxHp+=3;
+    if(!history.has(unit)){unit.hp=Math.min(unit.maxHp,unit.hp+3);history.add(unit);cryptHistory.set(crypt,history);}
+    Object.defineProperty(unit,'crypt',{value:crypt,writable:true,configurable:true});
+   }else if(!active&&unit.crypt){
+    unit.maxHp-=3;
+    unit.hp=Math.max(1,unit.hp-3);
+    delete unit.crypt;
+   }
+  }
+ }
+}
 export const monsters=new Set(['Ю-014','Ю-015','Ю-016','Ю-033','Ю-034','Ю-043','Ю-044','Ю-045','Ю-056','Ю-059','Ю-060']);
 export const isSeaUnit=id=>/^Ю-(010|011|030|031|041)$/.test(id);
 export const isBrokilonUnit=id=>/^Ю-(012|013|032|042)$/.test(id);

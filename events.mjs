@@ -4,12 +4,12 @@ import {endPact} from './diplomacy.mjs';
 import {raceOf,protectedPair} from './identity.mjs';
 import {summon} from './tokens.mjs';
 import {randomInt} from 'node:crypto';
-import {sweep} from './abilities.mjs';
+import {ability,hurt,manaCap,rank,stats,sweep} from './abilities.mjs';
 const keys=['gold','faith','mana','influence'];
-const supported=new Set([1,2,3,4,5,6,7,8,9,10,21,22,23,24,25,26,27,28,37,38,40,41,42,49,50,51,57,58,62,63]);
+const supported=new Set([1,2,3,4,5,6,7,8,9,10,21,22,23,24,25,26,27,28,37,38,40,41,42,49,50,51,57,58,61,62,63,64]);
 const num=c=>c?.id.startsWith('С-')?Number(c.id.slice(2)):0;
-const change=(g,k,n)=>g[k]=Math.max(0,Math.min(10,g[k]+n));
-export function eventChoices(r,p,c){const n=num(c),g=p.game;if(!supported.has(n)||!g||r.phase!=='battle'||r.players[r.turn]!==p||g.played>=3||g.influence<Number(c.stats))return [];const enemies=r.players.flatMap((x,i)=>x!==p&&x.game.hp>0&&!protectedPair(r,r.players.indexOf(p),i)?[{target:i,label:x.name}]:[]);if([1,2,10].includes(n))return enemies;if(n===4&&!g.front.some(v=>!v))return [];if(n===3)return enemies.flatMap(e=>['front','back'].map(row=>({...e,row,label:e.label+' — '+(row==='front'?'передний':'задний')+' ряд'})));if(n===6)return enemies.flatMap(e=>{const a=r.players[e.target].game;const v=['front','back'].flatMap(row=>a[row].flatMap((u,slot)=>u&&u.id.startsWith('Ю-')&&Number(u.id.slice(2))<=20&&!/Неудержимость/.test(u.ability||'')?[row+':'+slot]:[]));return [[],...v.map(x=>[x]),...v.flatMap((x,i)=>v.slice(i+1).map(y=>[x,y]))].map(z=>({...e,mode:z.join(','),label:e.label+' — '+(z.join(', ')||'без целей')}))});if(n===9)return [...new Set(g.deck.filter(id=>['Ю-017','Ю-019','Ю-020','Ю-018'].includes(id)&&Number(id==='Ю-017'?1:3)<=2))].map(mode=>({mode,label:'Взять '+mode}));if(n===21)return new Set([...g.front,...g.back].filter(Boolean).map(u=>raceOf(u.id)).filter(Boolean)).size>=3?[{label:'Усилить союзников'}]:[];if(n===51&&!g.front.some(v=>!v)&&!g.back.some(v=>!v))return [];if(n===23||n===41)return (r.pacts||[]).flatMap((z,i)=>z.expires>r.round&&[z.a,z.b].includes(r.players.indexOf(p))?[{mode:i,label:'Расторгнуть пакт с '+r.players[z.a===r.players.indexOf(p)?z.b:z.a].name}]:[]);if(n===26){const ids=[...new Set(g.deck.filter(id=>/^Ю-0(0[1-9]|1[0-9]|20)$/.test(id)&&raceOf(id)))];return [[],...ids.map(id=>[id]),...ids.flatMap((id,i)=>ids.slice(i+1).filter(j=>raceOf(j)!==raceOf(id)).map(j=>[id,j]))].map(z=>({mode:z.join(','),label:z.join(', ')||'Без поиска'}));}if(n===49)return enemies.flatMap(({target,label})=>r.players[target].game.buildings.flatMap((z,slot)=>
+const change=(g,k,n)=>g[k]=Math.max(0,Math.min(k==='mana'?manaCap(g):10,g[k]+n));
+export function eventChoices(r,p,c){const n=num(c),g=p.game;if(!supported.has(n)||!g||r.phase!=='battle'||r.players[r.turn]!==p||g.played>=3||g.influence<Number(c.stats))return [];const enemies=r.players.flatMap((x,i)=>x!==p&&x.game.hp>0&&!protectedPair(r,r.players.indexOf(p),i)?[{target:i,label:x.name}]:[]);if([1,2,10].includes(n))return enemies;if(n===4&&!g.front.some(v=>!v))return [];if(n===3)return enemies.flatMap(e=>['front','back'].map(row=>({...e,row,label:e.label+' — '+(row==='front'?'передний':'задний')+' ряд'})));if(n===6)return enemies.flatMap(e=>{const a=r.players[e.target].game;const v=['front','back'].flatMap(row=>a[row].flatMap((u,slot)=>u&&u.id.startsWith('Ю-')&&Number(u.id.slice(2))<=20&&!/Неудержимость/.test(u.ability||'')?[row+':'+slot]:[]));return [[],...v.map(x=>[x]),...v.flatMap((x,i)=>v.slice(i+1).map(y=>[x,y]))].map(z=>({...e,mode:z.join(','),label:e.label+' — '+(z.join(', ')||'без целей')}))});if(n===9)return [...new Set(g.deck.filter(id=>['Ю-017','Ю-019','Ю-020','Ю-018'].includes(id)&&Number(id==='Ю-017'?1:3)<=2))].map(mode=>({mode,label:'Взять '+mode}));if(n===21)return new Set([...g.front,...g.back].filter(Boolean).map(u=>raceOf(u.id)).filter(Boolean)).size>=3?[{label:'Усилить союзников'}]:[];if(n===64&&r.dragon)return [];if(n===61&&r.mountainContest)return [];if(n===51&&!g.front.some(v=>!v)&&!g.back.some(v=>!v))return [];if(n===23||n===41)return (r.pacts||[]).flatMap((z,i)=>z.expires>r.round&&[z.a,z.b].includes(r.players.indexOf(p))?[{mode:i,label:'Расторгнуть пакт с '+r.players[z.a===r.players.indexOf(p)?z.b:z.a].name}]:[]);if(n===26){const ids=[...new Set(g.deck.filter(id=>/^Ю-0(0[1-9]|1[0-9]|20)$/.test(id)&&raceOf(id)))];return [[],...ids.map(id=>[id]),...ids.flatMap((id,i)=>ids.slice(i+1).filter(j=>raceOf(j)!==raceOf(id)).map(j=>[id,j]))].map(z=>({mode:z.join(','),label:z.join(', ')||'Без поиска'}));}if(n===49)return enemies.flatMap(({target,label})=>r.players[target].game.buildings.flatMap((z,slot)=>
  z&&z.hp<=8?[{target,mode:slot,label:label+' · участок '+(slot+1)}]:[]));
 if(n===37)return [{mode:'royal',label:'Поддержать Рейнарда'},{mode:'rebels',label:'Поддержать Рулена'}];
 if(n===50){
@@ -50,6 +50,15 @@ export function playEvent(r,p,b,map){const g=p.game,c=map.get(g.hand[b.index]);i
   (u.blessings??=[]).push({id:c.id,atk:2,bonusHp:2,expires:r.round+3});
   u.hp+=2;u.maxHp+=2;
  }
+ break;
+}case 64:{
+ r.dragon={hp:24,def:3,started:r.round,damage:{}};
+ break;
+}case 61:{
+ r.mountainContest={
+  players:r.players.flatMap((player,i)=>player.game.hp>0?[i]:[]),
+  picks:new Map()
+ };
  break;
 }case 62:{
  for(const [index,x] of r.players.entries()){
@@ -127,3 +136,104 @@ export function playEvent(r,p,b,map){const g=p.game,c=map.get(g.hand[b.index]);i
  shuffle(g.deck);
  break;
 }case 38:if(choice.mode===0){change(g,'faith',4);change(g,'influence',2)}else{change(g,'mana',4);change(g,'gold',2)}break;}r.log.push(p.name+': '+c.name+(roll?' · D6: '+roll:''));}
+
+export function mountainChoices(room,player,map){
+ const contest=room.mountainContest;
+ const index=room.players.indexOf(player);
+ if(!contest?.players.includes(index)||contest.picks.has(index))return [];
+ const choices=[{kind:'mountainPick',mode:'pass',label:'Махакам · пропустить состязание'}];
+ for(const row of ['front','back'])for(const [slot,unit] of player.game[row].entries()){
+  if(!unit||unit.seals>0)continue;
+  const {atk,def}=stats(player.game,unit,row,slot,room.round,map);
+  choices.push({kind:'mountainPick',mode:row+' '+slot,
+   label:'Махакам · '+map.get(unit.id).name+' · сила '+(atk+unit.hp+def)});
+ }
+ return choices;
+}
+export function mountainPick(room,player,body,map){
+ const choice=mountainChoices(room,player,map).find(option=>option.mode===body.mode);
+ if(!choice)throw Error('Недопустимый выбор для состязания');
+ const contest=room.mountainContest;
+ contest.picks.set(room.players.indexOf(player),choice.mode);
+ if(contest.picks.size<contest.players.length)return;
+ delete room.mountainContest;
+ const entrants=[];
+ for(const [index,mode] of contest.picks){
+  if(mode==='pass')continue;
+  const [row,slot]=mode.split(' ');
+  const game=room.players[index].game;
+  const unit=game[row][slot];
+  const {atk,def}=stats(game,unit,row,Number(slot),room.round,map);
+  entrants.push({game,unit,atk,power:atk+unit.hp+def});
+ }
+ if(!entrants.length)return;
+ if(entrants.length===1){
+  change(entrants[0].game,'gold',2);change(entrants[0].game,'mana',2);
+  return;
+ }
+ entrants.sort((a,b)=>b.power-a.power||b.atk-a.atk);
+ const leader=entrants[0];
+ for(const entrant of entrants){
+  if(entrant.power===leader.power&&entrant.atk===leader.atk){
+   change(entrant.game,'gold',5);change(entrant.game,'mana',5);change(entrant.game,'influence',3);
+  }else entrant.unit.hp-=3;
+ }
+ for(const entrant of entrants)sweep(entrant.game,map);
+}
+
+export function dragonAttacks(room,player,map){
+ if(!room.dragon)return [];
+ const choices=[];
+ for(const row of ['front','back'])for(const [slot,unit] of player.game[row].entries()){
+  if(!unit||unit.used||unit.seals>0||unit.frozen||unit.magicPrison||['Р-061','Р-062'].includes(unit.id))continue;
+  const words=[ability(unit,map),...(unit.equipment||[]).map(id=>map.get(id).ability)].join(' ');
+  if(!/Дальний бой|Полёт/.test(words))continue;
+  choices.push({kind:'dragonAttack',row,slot,label:'Атаковать дракона · '+map.get(unit.id).name});
+ }
+ return choices;
+}
+export function strikeDragon(room,player,amount){
+ const dragon=room.dragon;
+ const index=room.players.indexOf(player);
+ const damage=Math.min(amount,dragon.hp);
+ if(damage<=0)return;
+ dragon.damage[index]=(dragon.damage[index]||0)+damage;
+ dragon.hp-=damage;
+ if(dragon.hp>0)return;
+ delete room.dragon;
+ const top=Math.max(...Object.values(dragon.damage));
+ for(const [key,value] of Object.entries(dragon.damage)){
+  const game=room.players[Number(key)].game;
+  if(game.hp<=0)continue;
+  change(game,'faith',2);
+  if(value===top){change(game,'gold',5);change(game,'mana',5);change(game,'influence',3);}
+  if(Number(key)===index){change(game,'gold',3);change(game,'influence',3);}
+ }
+ room.log.push('Древний дракон побеждён');
+}
+export function attackDragon(room,player,body,map){
+ if(!dragonAttacks(room,player,map).some(choice=>choice.row===body.row&&choice.slot===body.slot))
+  throw Error('Недопустимая атака на дракона');
+ const game=player.game;
+ const unit=game[body.row][body.slot];
+ const {atk}=stats(game,unit,body.row,body.slot,room.round,map);
+ const words=[ability(unit,map),...(unit.equipment||[]).map(id=>map.get(id).ability)].join(' ');
+ const pierce=Math.max(rank(words,'Пробитие'),...(unit.blessings||[]).map(mark=>mark.pierce||0));
+ unit.used=true;unit.acted=true;
+ strikeDragon(room,player,Math.max(1,atk-Math.max(0,room.dragon.def-pierce)));
+}
+export function dragonRoundEnd(room,map){
+ if(!room.dragon||room.round<=room.dragon.started)return;
+ for(const key of Object.keys(room.dragon.damage)){
+  const game=room.players[Number(key)].game;
+  if(game.hp<=0)continue;
+  const targets=[...game.front,...game.back].filter(unit=>unit&&!unit.seals);
+  if(!targets.length)continue;
+  const unit=targets[randomInt(targets.length)];
+  const words=[ability(unit,map),...(unit.equipment||[]).map(id=>map.get(id).ability)].join(' ');
+  const ward=Math.max(rank(words,'Оберег'),...(unit.blessings||[]).map(mark=>mark.ward||0));
+  hurt(unit,Math.max(0,4-ward));
+ }
+ for(const player of room.players)sweep(player.game,map);
+ if(room.round>=room.dragon.started+2){delete room.dragon;room.log.push('Дракон покинул поле');}
+}
