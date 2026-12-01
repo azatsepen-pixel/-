@@ -147,7 +147,7 @@ export function extra(r,p,b,map){const g=p.game,c=map.get(g.hand[b.index]);const
 if(b.kind==='dragonSpell'){
  const strength={'М-007':3,'М-009':4,'М-029':4};
  spendMagic(g,spellCost(g,c),true);g.spellPlayed=true;g.played++;
- g.hand.splice(b.index,1);g.discard.push(c.id);
+ g.hand.splice(b.index,1);discardPlayed(g,c);
  strikeDragon(r,p,strength[c.id]+spellPower(g,map));
  return;
 }if(b.kind==='elderSearch'){
@@ -251,7 +251,7 @@ if(b.kind==='punishMercy'){
  return;
 }if(['dispelAllies','dispelEnemies','dispelCurse'].includes(b.kind)){
  spendMagic(g,spellCost(g,c),true);g.spellPlayed=true;g.played++;
- g.hand.splice(b.index,1);g.discard.push(c.id);
+ g.hand.splice(b.index,1);discardPlayed(g,c);
  if(b.kind==='dispelAllies')for(const {u} of units(g))delete u.magicPrison;
  if(b.kind==='dispelEnemies')for(const {u} of units(r.players[b.target].game))
   u.blessings=(u.blessings||[]).filter(mark=>!mark.id?.startsWith('М-')||mark.expires===undefined&&!mark.ownStart);
@@ -267,7 +267,7 @@ if(b.kind==='punishMercy'){
  const enemy=r.players[b.target].game;
  spendMagic(g,spellCost(g,c),true);
  g.hand.splice(b.index,1);
- g.discard.push(c.id);
+ discardPlayed(g,c);
  g.played++;g.spellPlayed=true;
  if(b.kind==='magicSilence')enemy.magicSilence=true;
  else enemy[b.row][b.slot].magicPrison=true;
@@ -275,7 +275,7 @@ if(b.kind==='punishMercy'){
 }if(b.kind==='greaterCreation'){
  if(!summon(g,map,13,r.round))throw Error('Нет места');
  g.hand.splice(b.index,1);
- g.discard.push(c.id);
+ discardPlayed(g,c);
  spendMagic(g,spellCost(g,c),true);
  g.spellPlayed=true;g.played++;
  return;
@@ -298,7 +298,7 @@ if(b.kind==='punishMercy'){
  g.lastMercy={used:false};
  g.played++;
  return;
-}const u=b.kind==='magic'&&r.spellConsent?.id===c.id&&r.spellConsent?.target===b.target?r.players[b.target].game[b.row][b.slot]:g[b.row]?.[b.slot];if(b.kind==='micDamage'||b.kind==='micBless'){if(b.kind==='micBless'){const v=g[b.targetRow][b.targetSlot];g.faith-=2;v.atk+=2;v.hp+=2;v.maxHp+=2;v.micBlessed=true;}else{const e=r.players[b.target].game;if(b.targetRow==='building'){const z=e.buildings[b.targetSlot];z.hp-=5;if(z.hp<=0){e.discard.push(z.id);e.buildings[b.targetSlot]=null;}}else direct(e,b.targetRow,b.targetSlot,5,map);}u.used=true;u.acted=true;return;}if(b.kind==='reform'){const [dr,ds]=b.mode.split(':');g[dr][+ds]=g[b.targetRow][b.targetSlot];g[b.targetRow][b.targetSlot]=null;u.reformed=true;return;}if(b.kind==='isildur'){if(b.mode==='ruler')g.hp=30;else {const v=g[b.targetRow][b.targetSlot];v.hp=v.maxHp;}g.isildurUsed=true;u.used=true;u.acted=true;return;}if(b.kind==='highFaith'){g.faith-=cardCost(g,c,r.round);g.morgulFaithPlayed=true;g.hand.splice(b.index,1);g.discard.push(c.id);g.played++;if(p.ruler==='П-001')g.votes=Math.min(6,g.votes+1);const selected=()=>b.mode.split(',').map(x=>{const [row,slot]=x.split(':');return {row,slot:+slot,u:g[row][+slot]}});const buff=(v,fields)=>(v.blessings??=[]).push({...fields,expires:r.round+2});
+}const u=b.kind==='magic'&&r.spellConsent?.id===c.id&&r.spellConsent?.target===b.target?r.players[b.target].game[b.row][b.slot]:g[b.row]?.[b.slot];if(b.kind==='micDamage'||b.kind==='micBless'){if(b.kind==='micBless'){const v=g[b.targetRow][b.targetSlot];g.faith-=2;v.atk+=2;v.hp+=2;v.maxHp+=2;v.micBlessed=true;}else{const e=r.players[b.target].game;if(b.targetRow==='building'){const z=e.buildings[b.targetSlot];z.hp-=5;if(z.hp<=0){e.discard.push(z.id);e.buildings[b.targetSlot]=null;}}else direct(e,b.targetRow,b.targetSlot,5,map);}u.used=true;u.acted=true;return;}if(b.kind==='reform'){const [dr,ds]=b.mode.split(':');g[dr][+ds]=g[b.targetRow][b.targetSlot];g[b.targetRow][b.targetSlot]=null;u.reformed=true;return;}if(b.kind==='isildur'){if(b.mode==='ruler')g.hp=30;else {const v=g[b.targetRow][b.targetSlot];v.hp=v.maxHp;}g.isildurUsed=true;u.used=true;u.acted=true;return;}if(b.kind==='highFaith'){g.faith-=cardCost(g,c,r.round);g.morgulFaithPlayed=true;g.hand.splice(b.index,1);discardPlayed(g,c);g.played++;if(p.ruler==='П-001')g.votes=Math.min(6,g.votes+1);const selected=()=>b.mode.split(',').map(x=>{const [row,slot]=x.split(':');return {row,slot:+slot,u:g[row][+slot]}});const buff=(v,fields)=>(v.blessings??=[]).push({...fields,expires:r.round+2});
 if(c.id==='Р-050'){for(const x of b.mode.split(',').filter(Boolean)){const [target,row,slot]=x.split(':');r.players[+target].game[row][+slot].judgeBy=r.players.indexOf(p);}for(const {u:v} of morgul(g))if(corps(v.id)===2)buff(v,{verdict:3});}
 if(c.id==='Р-049')for(const {u:v} of morgul(g))buff(v,{atk:2,...(corps(v.id)===1?{onslaught:2}:{})});
 if(c.id==='Р-052'){const v=morgul(g);for(const {u:w} of v){buff(w,{atk:1,def:1});heal(w,3)}gain(g,'faith',Math.min(4,new Set(v.map(x=>corps(x.u.id))).size));}
@@ -308,12 +308,7 @@ if(c.id==='Р-057'){const e=r.players[b.target].game;g[b.row][b.slot]=e[b.target
 if(c.id==='Р-060'){g.hp=30;clear(g);for(const {u:v} of units(g)){v.hp=v.maxHp;clear(v);}}
 if(['Р-049','Р-050','Р-057','Р-058','Р-059'].includes(c.id))(g.scriptures??=[]).push(c.id);
 if(c.id==='Р-053')for(const x of selected())x.u.hp=x.u.maxHp;if(c.id==='Р-056'){u.atk+=3;u.hp+=3;u.maxHp+=3;u.grantedDestruction=3;}if(c.id==='Р-055'){for(const x of selected())g[x.row][x.slot]=null;summon(g,map,9,r.round,b.row,b.slot);}if(c.id==='Р-051'){for(let i=0;i<2;i++){if(g.deck.length)(g.hand.length<10?g.hand:g.discard).push(g.deck.pop());else g.hp-=2;}gain(g,'mana',2);const top=g.deck.splice(Math.max(0,g.deck.length-5)).reverse();g.deck.push(...b.mode.split(',').filter(Boolean).map(i=>top[+i]).reverse());(g.scriptures??=[]).push(c.id);}return;}if(b.kind==='tideHeal'){g.mana-=2;heal(g[b.targetRow][b.targetSlot],4);u.used=true;u.acted=true;return}if(b.kind==='summonAbility'){const [n,cost]=({'М-026':[10,2],'М-034':[11,1],'М-036':[12,2]})[b.mode];if(!summon(g,map,n,r.round))throw Error('Нет места');g.mana-=cost;u.used=true;u.acted=true;return}if(['preach','permanentPreach'].includes(b.kind)){const enemy=r.players[b.target].game,v=enemy[b.targetRow][b.targetSlot];enemy[b.targetRow][b.targetSlot]=null;g[b.targetRow][+b.mode]=v;if(b.kind==='preach')v.borrowed={owner:b.target};else g.permanentPreachUsed=true;u.used=true;u.acted=true;return}if(b.kind==='mercy'){const v=g[b.targetRow][b.targetSlot];if(/Очищение/.test(map.get(u.id).ability))clear(v);heal(v,rank(map.get(u.id).ability,'Милосердие')+(p.ruler==='П-009'&&g.hp>=5?1:0)+relicBonus(g,'Р-029'));u.used=true;u.acted=true;return}if(b.kind==='unitDestruction'){g.faith--;u.destructionUsed=true;direct(r.players[b.target].game,b.targetRow,b.targetSlot,Math.max(u.grantedDestruction||0,rank(map.get(u.id).ability,'Разрушение'))+relicBonus(g,'Р-036'),map);return}if(b.kind==='buy'){const cost=g.territories+1-Number(p.ruler==='П-004');g.gold-=cost;g.influence-=cost;g.territories++;g.bought=true;return}if(b.kind==='council'){g.votes-=6;g.rulerUsed=true;if(b.mode==='hp')g.hp=Math.min(30,g.hp+10);if(b.mode==='units')for(const {u} of units(g))heal(u,5);if(b.mode==='resources')for(const k of ['gold','faith','influence'])gain(g,k,4);return}if(b.kind==='wrath'){g.rulerUsed=true;for(const x of r.players){for(const {u} of units(x.game))u.hp-=5;for(const z of x.game.buildings.filter(Boolean))z.hp-=5;}for(const x of r.players){sweep(x.game,map);cleanBuildings(x.game);}return}const cost=c.spell_school?spellCost(g,c):cardCost(g,c,r.round);g.hand.splice(b.index,1);
-if(c.spell_school&&g.grimoireRecovered?.includes(c.id)){
- g.grimoireRecovered.splice(g.grimoireRecovered.indexOf(c.id),1);
- (g.grimoireSpent??=[]).push(c.id);
- g.skipGrimoireDiscard=true;
-}
-if(['storm','magic','magicBuilding','move','foresight','crystal','shard','illusion','refined'].includes(b.kind)){spendMagic(g,cost,Boolean(c.spell_school));if(!g.skipGrimoireDiscard)g.discard.push(c.id);delete g.skipGrimoireDiscard;if(c.spell_school)g.spellPlayed=true;if(b.kind==='storm'){const enemy=r.players[b.target].game;for(let i=0;i<4;i++)if(enemy[b.row][i])direct(enemy,b.row,i,4+spellPower(g,map),map);}else if(b.kind==='illusion')summon(g,map,11,r.round);else if(b.kind==='refined')gain(g,'mana',5);else if(b.kind==='crystal')gain(g,'mana',2);else if(b.kind==='shard'){const d=1+Math.floor(Math.random()*6);if(d===1)g.mana=Math.max(0,g.mana-1);else gain(g,'mana',d<=3?2:d<=5?4:5);r.log.push('D6: '+d);}else if(b.kind==='move'){g[b.targetRow][b.targetSlot]=u;g[b.row][b.slot]=null;}else if(b.kind==='foresight'){const top=g.deck.splice(-Math.min(3,g.deck.length)).reverse();g.deck.push(...b.mode.split(',').filter(Boolean).map(i=>top[+i]).reverse());}else if(b.kind==='magicBuilding'){const enemy=r.players[b.target].game;enemy.buildings[b.slot].hp-=4+spellPower(g,map);cleanBuildings(enemy);}else if(c.id==='М-010'){(u.blessings??=[]).push({id:c.id,def:2,ownStart:true});}else if(c.id==='М-011')heal(u,3);else if(c.id==='М-029'){const enemy=r.players[b.target].game;for(const i of [b.slot-1,b.slot+1])if(enemy[b.row][i])direct(enemy,b.row,i,2+spellPower(g,map),map);direct(enemy,b.row,b.slot,4+spellPower(g,map),map);}else if(c.id==='М-030'){const v=r.players[b.target].game[b.row][b.slot];if(!/Неудержимость/.test(map.get(v.id).ability))v.frozen=true;v.immobilized=true;}else if(c.id==='М-031'){if(b.target===undefined){delete u.burn;delete u.frozen;delete u.immobilized;}else{const v=r.players[b.target].game[b.row][b.slot];v.blessings=(v.blessings||[]).filter(z=>!z.id.startsWith('М-'));}}else if(c.id==='М-008')r.players[b.target].game[b.row][b.slot].frozen=true;else direct(r.players[b.target].game,b.row,b.slot,(c.id==='М-007'?3:4)+spellPower(g,map),map);magicLink(g,map);if(b.kind!=='crystal')g.played++;r.log.push(p.name+': '+c.name);return;}if(b.kind==='gear'){spendMagic(g,equipmentCost(g,c,r.round));g.equipmentPlayed=true;const [,atk,def]=gear[c.id];u.atk+=atk;u.def+=def;if(c.id==='М-059'){u.hp+=4;u.maxHp+=4;}(u.equipment??=[]).push(c.id);
+if(['storm','magic','magicBuilding','move','foresight','crystal','shard','illusion','refined'].includes(b.kind)){spendMagic(g,cost,Boolean(c.spell_school));discardPlayed(g,c);if(c.spell_school)g.spellPlayed=true;if(b.kind==='storm'){const enemy=r.players[b.target].game;for(let i=0;i<4;i++)if(enemy[b.row][i])direct(enemy,b.row,i,4+spellPower(g,map),map);}else if(b.kind==='illusion')summon(g,map,11,r.round);else if(b.kind==='refined')gain(g,'mana',5);else if(b.kind==='crystal')gain(g,'mana',2);else if(b.kind==='shard'){const d=1+Math.floor(Math.random()*6);if(d===1)g.mana=Math.max(0,g.mana-1);else gain(g,'mana',d<=3?2:d<=5?4:5);r.log.push('D6: '+d);}else if(b.kind==='move'){g[b.targetRow][b.targetSlot]=u;g[b.row][b.slot]=null;}else if(b.kind==='foresight'){const top=g.deck.splice(-Math.min(3,g.deck.length)).reverse();g.deck.push(...b.mode.split(',').filter(Boolean).map(i=>top[+i]).reverse());}else if(b.kind==='magicBuilding'){const enemy=r.players[b.target].game;enemy.buildings[b.slot].hp-=4+spellPower(g,map);cleanBuildings(enemy);}else if(c.id==='М-010'){(u.blessings??=[]).push({id:c.id,def:2,ownStart:true});}else if(c.id==='М-011')heal(u,3);else if(c.id==='М-029'){const enemy=r.players[b.target].game;for(const i of [b.slot-1,b.slot+1])if(enemy[b.row][i])direct(enemy,b.row,i,2+spellPower(g,map),map);direct(enemy,b.row,b.slot,4+spellPower(g,map),map);}else if(c.id==='М-030'){const v=r.players[b.target].game[b.row][b.slot];if(!/Неудержимость/.test(map.get(v.id).ability))v.frozen=true;v.immobilized=true;}else if(c.id==='М-031'){if(b.target===undefined){delete u.burn;delete u.frozen;delete u.immobilized;}else{const v=r.players[b.target].game[b.row][b.slot];v.blessings=(v.blessings||[]).filter(z=>!z.id.startsWith('М-'));}}else if(c.id==='М-008')r.players[b.target].game[b.row][b.slot].frozen=true;else direct(r.players[b.target].game,b.row,b.slot,(c.id==='М-007'?3:4)+spellPower(g,map),map);magicLink(g,map);if(b.kind!=='crystal')g.played++;r.log.push(p.name+': '+c.name);return;}if(b.kind==='gear'){spendMagic(g,equipmentCost(g,c,r.round));g.equipmentPlayed=true;const [,atk,def]=gear[c.id];u.atk+=atk;u.def+=def;if(c.id==='М-059'){u.hp+=4;u.maxHp+=4;}(u.equipment??=[]).push(c.id);
 if(c.id==='М-064'){
  for(const id of b.mode.split(',').filter(Boolean)){
   g.deck.splice(g.deck.indexOf(id),1);(g.hand.length<10?g.hand:g.discard).push(id);
@@ -603,6 +598,13 @@ export function respondToSpell(r,p,b,map){
 function fullAbility(u,map){if(u.judgeBy!==undefined)return '';return [ability(u,map),...(u.equipment||[]).map(id=>map.get(id).ability)].join(' ')}
 function firstMagicDiscount(game){
  return !game.magicCardPlayed&&units(game).some(({u})=>u.id==='Ю-063'&&u.judgeBy===undefined)?2:0;
+}
+function discardPlayed(game,card){
+ const returned=card.spell_school?game.grimoireRecovered?.indexOf(card.id):-1;
+ if(returned>=0){
+  game.grimoireRecovered.splice(returned,1);
+  (game.grimoireSpent??=[]).push(card.id);
+ }else game.discard.push(card.id);
 }
 function grimoirePicks(g,map){
  const choices=[[]];
