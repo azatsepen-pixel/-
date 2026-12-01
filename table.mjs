@@ -1,7 +1,7 @@
 import {summon} from './tokens.mjs';
 import {extra,extraChoices,extraStart,extraEnd,expire,backOnly,rulerChoices,magicLink} from './extra.mjs';
 import {eventChoices,playEvent} from './events.mjs';
-import {stats,startEffects,endEffects,sweep,onHit,onKill,heal} from './abilities.mjs';
+import {stats,startEffects,endEffects,sweep,onHit,onKill,heal,hurt} from './abilities.mjs';
 const resources=['gold','faith','mana','influence'];
 const fail=m=>{throw Error(m)};
 export function initTable(r,map){for(const p of r.players){Object.assign(p.game,{hp:30,front:Array(4).fill(null),back:Array(4).fill(null),discard:[],territories:p.ruler==='П-002'?2:1,played:0,buildings:Array(5).fill(null),votes:0,ruler:p.ruler});}r.log=[];r.turn=0;r.round=1;r.phase='income';}
@@ -11,7 +11,7 @@ function advance(r){let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=
 function attack(r,p,b,map){
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
  const pierce=(u.id==='Ю-057'?3:0)+rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0)):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen){delete u.frozen;return;}
- if(building){building.hp-=damage;if(building.hp<=0){enemy.discard.push(building.id);enemy.buildings[b.targetSlot]=null;}}else if(v){v.hp-=damage;onHit(u,v,map);const va=(v.judgeBy!==undefined?'':map.get(v.id).ability)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0))-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
+ if(building){building.hp-=damage;if(building.hp<=0){enemy.discard.push(building.id);enemy.buildings[b.targetSlot]=null;}}else if(v){hurt(v,damage);onHit(u,v,map);const va=(v.judgeBy!==undefined?'':map.get(v.id).ability)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0))-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
  else {enemy.hp=Math.max(0,enemy.hp-damage);if(enemy.hp===0){for(const k of resources)g[k]=Math.min(10,g[k]+Math.floor(enemy[k]/2));g.territories+=enemy.territories;}}
  r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
  if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
@@ -22,7 +22,7 @@ export function attackCheck(r,p,b,map){
  if(r.phase!=="battle"||r.players[r.turn]!==p||p.game.hp<=0)fail("Не ваш ход");
  const g=p.game,t=r.players[b.target];
  if(!t||t===p||t.game.hp<=0||!['front','back'].includes(b.row)||!Number.isInteger(b.slot))fail('Недопустимая цель');
- const u=g[b.row][b.slot];if(!u||u.used||u.id==='Р-061')fail('Юнит не готов');
+ const u=g[b.row][b.slot];if(!u||u.used||['Р-061','Р-062'].includes(u.id))fail('Юнит не готов');
  const a=(u.judgeBy!==undefined?'':map.get(u.id).ability)+" "+(u.equipment||[]).map(id=>map.get(id).ability).join(" "), ranged=/Дальний бой/.test(a), enemy=t.game;
  const front=enemy.front.some(Boolean);const rows=ranged||/Проникновение/.test(a)||!front?['front','back']:['front'];
  const guards=!ranged&&rows.some(row=>enemy[row].some(v=>v&&(v.judgeBy===undefined&&/Страж/.test(map.get(v.id).ability))));
