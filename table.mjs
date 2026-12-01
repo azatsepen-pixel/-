@@ -6,6 +6,17 @@ export function tableAction(r,p,b,map){let g=p.game;if(r.players[r.turn]!==p)fai
 function advance(r){let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=1){r.phase='finished';return;}do{r.turn++;if(r.turn===r.players.length){r.log=[];r.turn=0;r.round++}}while(r.players[r.turn].game.hp<=0);r.phase='income';}
 
 function attack(r,p,b,map){
+ const {g,t,u,a,ranged,enemy,v,def}=attackCheck(r,p,b,map);
+ const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?rank(a,'Приговор'):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;
+ if(v){v.hp-=damage;onHit(u,v,map);const va=map.get(v.id).ability;const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,rank(va,'Возмездие')-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
+ else {enemy.hp=Math.max(0,enemy.hp-damage);if(enemy.hp===0){for(const k of resources)g[k]=Math.min(10,g[k]+Math.floor(enemy[k]/2));g.territories+=enemy.territories;}}
+ r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
+ if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
+}
+function rank(a,key){const m=a.match(new RegExp(key+' (III|II|I|[0-9]+)'));return m?({I:1,II:2,III:3}[m[1]]||Number(m[1])):0;}
+
+export function attackCheck(r,p,b,map){
+ if(r.phase!=="battle"||r.players[r.turn]!==p||p.game.hp<=0)fail("Не ваш ход");
  const g=p.game,t=r.players[b.target];
  if(!t||t===p||t.game.hp<=0||!['front','back'].includes(b.row)||!Number.isInteger(b.slot))fail('Недопустимая цель');
  const u=g[b.row][b.slot];if(!u||u.used)fail('Юнит не готов');
@@ -15,10 +26,7 @@ function attack(r,p,b,map){
  let v,def;
  if(b.targetRow==='ruler'){if(front||guards)fail('Правитель защищён');if(t.ruler==='П-003')fail('Защита стороны Редании ещё не реализована');def=Number(map.get(t.ruler).stats.match(/(\d+) ЗЩТ/)[1]);}
  else {if(!rows.includes(b.targetRow)||!Number.isInteger(b.targetSlot))fail('Недопустимый ряд');v=enemy[b.targetRow][b.targetSlot];if(!v)fail('Нет цели');if(guards&&!/Страж/.test(map.get(v.id).ability))fail('Сначала Страж');def=stats(enemy,v,b.targetRow,b.targetSlot,r.round,map).def;}
- const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?rank(a,'Приговор'):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;
- if(v){v.hp-=damage;onHit(u,v,map);const va=map.get(v.id).ability;const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,rank(va,'Возмездие')-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);}
- else {enemy.hp=Math.max(0,enemy.hp-damage);if(enemy.hp===0){for(const k of resources)g[k]=Math.min(10,g[k]+Math.floor(enemy[k]/2));g.territories+=enemy.territories;}}
- r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
- if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
+ return {g,t,u,a,ranged,enemy,v,def};
 }
-function rank(a,key){const m=a.match(new RegExp(key+' (III|II|I|[0-9]+)'));return m?({I:1,II:2,III:3}[m[1]]||Number(m[1])):0;}
+
+export function options(r,p,map){const out={attacks:{},plays:{}};if(r.phase!=='battle'||r.players[r.turn]!==p)return out;const g=p.game;for(const row of ['front','back'])for(let slot=0;slot<4;slot++){if(!g[row][slot])continue;const targets=[];for(let target=0;target<r.players.length;target++)for(const targetRow of ['front','back','ruler'])for(let targetSlot=0;targetSlot<(targetRow==='ruler'?1:4);targetSlot++){try{attackCheck(r,p,{row,slot,target,targetRow,targetSlot},map);targets.push(`${target}:${targetRow}:${targetSlot}`)}catch{}}out.attacks[`${row}:${slot}`]=targets;}for(let i=0;i<g.hand.length;i++){const c=map.get(g.hand[i]),m=c.stats.match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)$/),targets=[];if(g.played<3)for(const row of ['front','back'])for(let j=0;j<4;j++){if(c.id==='М-011'?g.mana>=2&&g[row][j]:c.id.startsWith('Ю-')&&m&&g.gold>=+m[1]&&!g[row][j]&&(row==='back')===/задний ряд/i.test(c.ability))targets.push(`${r.players.indexOf(p)}:${row}:${j}`);}out.plays[i]=targets;}return out;}
