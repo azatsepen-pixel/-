@@ -4,7 +4,13 @@ const races=new Map(Object.entries(groups).flatMap(([race,ids])=>ids.map(n=>['Ю
 export const raceOf=id=>races.get(id);
 export const conclave=new Set(['М-049','М-050','М-051','М-061']);
 export const monsters=new Set(['Ю-014','Ю-015','Ю-016','Ю-033','Ю-034','Ю-043','Ю-044','Ю-045','Ю-056','Ю-059','Ю-060']);
+export const isSeaUnit=id=>/^Ю-(010|011|030|031|041)$/.test(id);
+export const isBrokilonUnit=id=>/^Ю-(012|013|032|042)$/.test(id);
 export const isMonster=id=>monsters.has(id)||/^T-(1[4-9]|20|21|22)$/.test(id);
+export const morgulFaces={
+ conqueror:['Завоеватель','kills',3],judge:['Судья','verdicts',3],sage:['Мудрец','cards',5],
+ ruler:['Властитель','conversions',2],unyielding:['Несокрушимый','hpLost',10],punisher:['Каратель','servantsLost',3]
+};
 export const morgulServant=id=>/^(Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])|Ю-035|Ю-046)$/.test(id);
 export const sins=new Set(['Ю-049','Ю-050','Ю-051','Ю-052','Ю-053','Ю-061','М-058']);
 export const nilfgaard=new Set(['Ю-004','Ю-005','Ю-024','Ю-025','Ю-038','Ю-055','М-003']);
