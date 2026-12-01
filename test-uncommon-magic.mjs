@@ -1,0 +1,5 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import {initTable,tableAction,options} from './table.mjs';
+const map=new Map(JSON.parse(fs.readFileSync('cards.json')).map(c=>[c.id,c]));
+function setup(id){const p={name:'A',ruler:'П-001',game:{gold:10,faith:0,mana:5,influence:10,hand:[id],deck:[]}},q={name:'B',ruler:'П-001',game:{}};const r={players:[p,q]};initTable(r,map);r.phase='battle';return {p,r,g:p.game};}
+for(const id of ['М-033','С-025','С-028','С-029','С-030','С-031','С-032','С-033','С-034','С-035','С-036']){const {p,r,g}=setup(id);const o=options(r,p,map);const e=o.events[0][0],x=o.extra[0][0];assert.ok(e||x,id);tableAction(r,p,{action:e?'event':'extra',index:0,...(e||x)},map);assert.equal(g.played,1);assert.equal(g.hand.length,0);if(id==='М-033')assert.equal(g.mana,7);if(id==='С-025')assert.equal(g.faith,4);if(id==='С-028')assert.equal(g.mobilization.left,2);if(x?.kind==='build')assert.equal(g.buildings[0].id,id);}
+const {p,r,g}=setup('М-025');tableAction(r,p,{action:'play',index:0,row:'back',slot:0},map);assert.equal(g.front.filter(u=>u?.id==='T-11').length,2);console.log('12 uncommon magic/event smoke tests passed');
