@@ -2,6 +2,10 @@
 const groups={human:[1,2,4,5,6,7,8,9,19,21,24,25,26,27,28,29,37,38],elf:[3,39,63],fish:[10,11,30,31,41],dryad:[12,13,32],goblin:[17],orc:[18,22],dwarf:[20],red_dwarf:[23],ent:[42]};
 const races=new Map(Object.entries(groups).flatMap(([race,ids])=>ids.map(n=>['Ю-'+String(n).padStart(3,'0'),race])));
 export const raceOf=id=>races.get(id);
+export const conclave=new Set(['М-049','М-050','М-051','М-061']);
+export const monsters=new Set(['Ю-014','Ю-015','Ю-016','Ю-033','Ю-034','Ю-043','Ю-044','Ю-045','Ю-056','Ю-059','Ю-060']);
+export const isMonster=id=>monsters.has(id)||/^T-(1[4-9]|20|21|22)$/.test(id);
+export const morgulServant=id=>/^(Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])|Ю-035|Ю-046)$/.test(id);
 export const sins=new Set(['Ю-049','Ю-050','Ю-051','Ю-052','Ю-053','Ю-061','М-058']);
 export const nilfgaard=new Set(['Ю-004','Ю-005','Ю-024','Ю-025','Ю-038','Ю-055','М-003']);
 export const aliteli=new Set(['Р-007','Р-008','Р-027','Р-028','Р-043','Р-044','Р-045','Р-046','Р-061']);
@@ -11,7 +15,7 @@ export function sinCount(game){
  return new Set(army.filter(unit=>sins.has(unit.id)).map(unit=>unit.id)).size;
 }
 export function hasLoyalty(game,unit,card){
- return /Верность/.test(card.ability)||(unit.blessings||[]).some(mark=>mark.loyalty)||
+ return unit.resurrected===true&&[...game.front,...game.back].some(ally=>ally?.id==='Ю-062'&&ally.hp>0)||/Верность/.test(card.ability)||(unit.blessings||[]).some(mark=>mark.loyalty)||
   (sins.has(unit.id)&&sinCount(game)>=6)||
   (game.ruler==='П-002'&&raceCount(game)>=7)||
   (game.descent&&/^Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])$/.test(unit.id));

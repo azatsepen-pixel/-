@@ -5,7 +5,8 @@ const units=g=>[...g.front,...g.back].filter(Boolean);
 export const ability=(u,map)=>u.judgeBy!==undefined||u.descentJudgeBy!==undefined?'':map.get(u.id).ability;
 export function stats(g,u,row,slot,round,map){const a=ability(u,map), allies=units(g).filter(v=>v!==u);let atk=u.atk+(u.blessings||[]).reduce((n,b)=>n+(b.atk||0),0),def=u.def+(u.blessings||[]).reduce((n,b)=>n+(b.def||0),0);const skellige=new Set(['Ю-008','Ю-009','Ю-028','Ю-029','Ю-040']);if(allies.some(v=>skellige.has(v.id)))atk+=rank(a,'Братство');const races={'Ю-001':'человек','Ю-002':'человек','Ю-003':'эльф','Ю-004':'человек','Ю-005':'человек','Ю-006':'человек','Ю-007':'человек','Ю-008':'человек','Ю-009':'человек','Ю-010':'рыболюд','Ю-011':'рыболюд','Ю-012':'дриада','Ю-013':'дриада','Ю-021':'человек','Ю-017':'гоблин','Ю-018':'орк','Ю-020':'дворф','Ю-022':'орк','Ю-023':'краснолюд','Ю-032':'дриада','Ю-042':'энт'};if(races[u.id]&&allies.some(v=>races[v.id]&&races[v.id]!==races[u.id]))atk+=rank(a,'Единство');atk+=round%2?rank(a,'Прилив'):0;def+=round%2?0:rank(a,'Отлив');if(u.hp<=Math.floor(u.maxHp/2))atk+=rank(a,'Ярость');if(allies.every(v=>v.baseAtk<=u.baseAtk))atk+=rank(a,'Гордыня');atk+=Math.min(3,rank(a,'Стая')*allies.filter(v=>rank(ability(v,map),'Стая')).length);atk+=Math.max(0,...g[row].filter(v=>v&&v!==u).map(v=>rank(ability(v,map),'Воодушевление')));if([g[row][slot-1],g[row][slot+1]].some(v=>v&&rank(ability(v,map),'Строй')))def+=rank(a,'Строй');const buildings=(g.buildings||[]).filter(Boolean).map(z=>z.id);if(buildings.includes('С-011')&&races[u.id]==='эльф')atk++;if(buildings.includes('С-013')&&['орк','гоблин','хобгоблин'].includes(races[u.id]))atk++;if(buildings.includes('С-016')&&['Ю-006','Ю-026'].includes(u.id))def++;if(buildings.includes('С-017')&&['Ю-004','Ю-005','Ю-024','Ю-025','Ю-038','М-003'].includes(u.id))atk++;if(u.id==='Ю-061'&&u.judgeBy===undefined)atk+=u.rage||0;if(u.id==='Ю-059'){if(round%2)atk+=3;else def+=3;}if((buildings.includes('С-045')||buildings.includes('С-053'))&&row==='front')def+=2;
 if(buildings.includes('С-055')&&nilfgaard.has(u.id))atk+=2;
-if(u.hp<=Math.floor(u.maxHp/2)&&(u.equipment||[]).includes('М-062'))atk+=Math.max(0,4-rank(a,'Ярость'));if(g.descent&&/^Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])$/.test(u.id)){atk++;def++;}
+if(u.hp<=Math.floor(u.maxHp/2)&&(u.equipment||[]).includes('М-062'))atk+=Math.max(0,4-rank(a,'Ярость'));if(u.resurrected&&allies.some(v=>v.id==='Ю-062'&&v.hp>0))atk++;
+if(g.descent&&/^Р-(00[1-4]|02[1-6]|03[7-9]|04[0-2])$/.test(u.id)){atk++;def++;}
 if(g.descentFace==='conqueror')atk+=3;
 if(g.descentFace==='unyielding')def+=3;
 if(g.ruler==='П-009'&&g.hp>0&&g.hp<5&&aliteli.has(u.id))atk+=g.lastMercy?3:2;
@@ -43,7 +44,17 @@ export function sweep(g,map){for(const row of ['front','back'])for(let i=0;i<4;i
  g.rebelLoss=true;g.influence=Math.min(10,g.influence+2);
 }if(aliteli.has(u.id)&&g.relics?.some(relic=>relic.id==='Р-054')&&!g.staffExhausted){
  g.staffExhausted=true;u.hp=1;continue;
-}if(!u.token)g.discard.push(u.id,...(u.equipment||[]));g[row][i]=null;}}
+}if(u.id==='Ю-062'&&!u.phylacteryUsed&&u.judgeBy===undefined){
+ g.phylactery={unit:u,row,slot:i};
+ u.phylacteryUsed=true;
+ g[row][i]=null;
+ continue;
+}
+if(!u.token){
+ if(u.resurrected)(g.resurrectionSpent??=[]).push(u.id);
+ else g.discard.push(u.id);
+ g.discard.push(...(u.equipment||[]));
+}g[row][i]=null;}}
 export function onHit(u,v,map){const a=ability(u,map);if(!/Невосприимчивость/.test(ability(v,map))){v.poison=Math.max(v.poison||0,rank(a,'Яд'));v.burn=Math.max(v.burn||0,Math.max(rank(a,'Горение'),u.id==='Ю-058'?3:0));}}
 export function onKill(g,u,map){const a=ability(u,map);if(!u.onslaught){u.atk+=Math.max(rank(a,'Натиск'),...(u.blessings||[]).map(b=>b.onslaught||0));u.onslaught=true;}heal(u,rank(a,'Пожирание'));if(u.id==='Ю-050'&&(u.gluttony||0)<3){u.gluttony=(u.gluttony||0)+1;u.maxHp+=2;u.hp+=2;}if(!u.greed){g.gold=Math.min(10,g.gold+rank(a,'Алчность'));u.greed=true;}}
 
