@@ -1,3 +1,44 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кровь и Корона</title><style>
-*{box-sizing:border-box}body{margin:0;background:#141616;color:#e5dfd0;font:15px system-ui}header{padding:24px 4%;border-bottom:1px solid #66543a;background:#20211e}h1,h2{font-family:Georgia;color:#d4b478;margin:0 0 10px}small{color:#a9a396}main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;padding:24px 4%}aside{position:sticky;top:12px;align-self:start;background:#20221f;border:1px solid #66543a;padding:18px;max-height:95vh;overflow:auto}button,input,select{background:#282a27;color:#eee5d2;border:1px solid #786445;padding:10px;border-radius:4px;font:inherit}button{cursor:pointer}button:hover{background:#55482f}button:disabled{opacity:.4;cursor:default}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:16px}.tile{background:#20221f;padding:7px;border:1px solid #494437;border-radius:6px}.tile img{width:100%;display:block;border-radius:4px;cursor:zoom-in}.tile button{width:100%;margin-top:6px}.line{display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid #393a34;padding:6px 0}.line button{padding:3px 9px}progress{width:100%;accent-color:#bba06a}#ruler img{width:100px}dialog{background:#20221f;color:#eee;border:1px solid #bba06a;max-width:90vw}dialog img{max-height:75vh;max-width:80vw} @media(max-width:700px){main{grid-template-columns:1fr}aside{position:static;grid-row:1}.cards{grid-template-columns:repeat(auto-fill,minmax(125px,1fr))}}
-</style><header><a href="online.html" style="color:#d4b478">← Онлайн-меню</a><br><small>ПЕРЕПУТИЯ / КАРТОЧНАЯ ИГРА</small><h1>Кровь и Корона</h1><small>Редакция 1.1 · Коллекция и редактор колод</small></header><main><section><h2>Коллекция</h2><div class="toolbar"><input id="search" placeholder="Название или способность"><select id="type"><option value="">Все карты</option><option value="Ю">Юниты</option><option value="Р">Религия</option><option value="М">Магия</option><option value="С">События и сооружения</option><option value="П">Правители</option><option value="Д">Пакты</option></select></div><p id="results"></p><div class="cards" id="cards"></div></section><aside><h2>Моя колода</h2><div id="ruler">Правитель не выбран</div><p><strong id="count">0 / 40</strong></p><progress id="progress" max="40" value="0"></progress><p id="status"></p><button id="save" disabled>Сохранить черновик</button> <button id="clear">Очистить</button><div id="deck"></div><small>Проверка принадлежности к фракциям пока не реализована. Черновик не подтверждает допустимость колоды.</small></aside></main><dialog id="detail"><button onclick="this.parentNode.close()">Закрыть</button><div id="large"></div></dialog><script type="module" src="ui.js"></script></html>
+<!doctype html>
+<html lang="ru">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>Колоды и карты · Кровь и Корона</title>
+ <link rel="stylesheet" href="design.css">
+</head>
+<body>
+ <header class="topbar">
+  <a class="brand" href="online.html">Кровь и Корона</a>
+  <nav aria-label="Навигация">
+   <a class="button" href="online.html">Главное меню</a>
+   <a class="button" href="index.html">Колоды и карты</a>
+   <button id="theme-toggle" type="button">☀ Светлая тема</button>
+  </nav>
+ </header>
+ <main class="shell">
+ <h1>Колоды и карты</h1>
+ <div class="editor">
+  <section aria-labelledby="collection">
+   <h2 id="collection">Коллекция</h2>
+   <div class="toolbar"><label>Поиск<input id="search" placeholder="Название, ID или способность"></label><label>Тип карты<select id="type"><option value="">Все карты</option><option value="Ю">Юниты</option><option value="Р">Религия</option><option value="М">Магия</option><option value="С">События и сооружения</option><option value="П">Правители</option><option value="Д">Пакты</option></select></label><label>Доступность<select id="availability"><option value="">Все</option><option value="legal">Для выбранного правителя</option></select></label></div>
+   <p id="results"></p><div class="cards" id="cards"></div>
+  </section>
+  <aside class="panel">
+   <h2>Мои колоды</h2>
+   <label>Сохранённая колода<select id="saved"></select></label>
+   <div class="actions"><button id="new">Новая колода</button><button id="duplicate">Копировать</button><button id="remove">Удалить</button></div>
+   <label>Название<input id="deck-name" maxlength="45" placeholder="Моя колода"></label>
+   <label>Правитель<select id="ruler"></select></label>
+   <button id="starter">Заполнить готовым набором</button>
+   <p><strong id="count">0 / 40</strong></p><progress id="progress" max="40" value="0"></progress>
+   <p id="status" role="status"></p>
+   <div class="actions"><button class="primary" id="save" disabled>Сохранить</button><a class="button" href="online.html#rooms">К комнатам</a></div>
+   <div id="deck"></div>
+  </aside>
+ </div>
+</main>
+<dialog id="detail" aria-labelledby="card-title"><form method="dialog"><button>Закрыть</button></form><div id="large" class="detail-grid"></div></dialog>
+ <script type="module" src="theme.js"></script>
+ <script type="module" src="ui.js"></script>
+</body>
+</html>

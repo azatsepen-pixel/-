@@ -1,1 +1,54 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Кровь и Корона — онлайн</title><style>body{background:#151716;color:#eee5d2;font:16px system-ui;max-width:1000px;margin:40px auto;padding:16px}h1,h2{color:#d4b478;font-family:Georgia}button,input,select,a{font:inherit;color:#eee5d2;background:#292b27;border:1px solid #786445;border-radius:5px;padding:12px;margin:4px}button,a{cursor:pointer}button:disabled{opacity:.4}section{border:1px solid #66543a;padding:20px;margin:16px 0}#hand{display:flex;flex-wrap:wrap;gap:8px}#hand button{width:140px}img{width:100%}#error{color:#ffb6a0}a{display:inline-block;text-decoration:none}body{max-width:1450px;margin:16px auto}.board-layout{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px}.inspect{border:1px solid #786445;padding:12px;align-self:start;position:sticky;top:10px;overflow-wrap:anywhere}.inspect img{max-width:190px}.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.slot{margin:0;padding:4px;min-height:110px;position:relative;overflow:hidden}.slot img{display:block;width:100%;aspect-ratio:5/7;object-fit:contain}.statline{background:#111;color:#fff;font-size:12px;padding:4px}.effect{display:block;background:#514327;font-size:11px;padding:3px}.legal{outline:3px solid #8bcf88;box-shadow:0 0 10px #8bcf88}.chosen{outline:3px solid #e3bb68}.spent:not(.legal) img{filter:saturate(.55)}.player-board{padding:10px;margin:8px 0}.row-label{color:#d4b478;margin:8px 0}@media(max-width:700px){.board-layout{grid-template-columns:1fr}.inspect{position:static}.slot{min-height:65px}.statline{font-size:10px}} .slot{aspect-ratio:5/8;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.slot img{min-height:0;flex:1;object-fit:contain}.slot .statline,.slot .effect{width:100%;box-sizing:border-box}.own-board{display:flex;flex-direction:column}.own-board>h3{order:3}.own-board>.ruler{order:4}.own-board>.resource-bar{order:5}.own-board>button:not(.ruler),.own-board>.ruler-hint{order:6}.resource-bar{display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:0;background:#24251f;padding:10px;z-index:3;border:1px solid #786445}.resource-bar span{padding:5px;color:#e9c15f}.ruler-hint{font-size:13px} </style><h1>Кровь и Корона</h1><p>Перепутия · тестовый игровой стол</p><a href="index.html">Коллекция и редактор колоды</a><section id="entry"><input id="name" placeholder="Имя игрока" maxlength="30"><select id="capacity"><option>2</option><option>3</option><option>4</option></select><button id="create">Создать комнату</button><br><input id="code" placeholder="Код комнаты"><button id="join">Присоединиться</button></section><section id="room" hidden><h2 id="title"></h2><p id="phase"></p><div id="players"></div><button id="ready">Подтвердить сохранённую колоду</button><button id="start">Начать раздачу</button><button id="leave">Выйти из интерфейса</button><div id="table"></div><div id="hand"></div><button id="confirm">Утвердить руку</button></section><p id="error"></p><p>Тестовая версия: базовые атаки, часть способностей и Малое исцеление. Цвет цены показывает только наличие ресурсов, не разрешение разыграть карту. Остальные типы карт и пакты пока не реализованы. Комнаты хранятся в памяти сервера.</p><script type="module" src="online.js"></script></html>
+<!doctype html>
+<html lang="ru">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>Главное меню · Кровь и Корона</title>
+ <link rel="stylesheet" href="design.css">
+</head>
+<body>
+ <header class="topbar">
+  <a class="brand" href="online.html">Кровь и Корона</a>
+  <nav aria-label="Навигация">
+   <a class="button" href="online.html">Главное меню</a>
+   <a class="button" href="index.html">Колоды и карты</a>
+   <button id="theme-toggle" type="button">☀ Светлая тема</button>
+  </nav>
+ </header>
+ <main class="shell">
+ <div id="entry">
+  <section class="hero" aria-labelledby="main-title">
+   <div>
+    <h1 id="main-title">Кровь и Корона</h1>
+    <p>Собери колоду, выбери правителя и пригласи друзей на партию от двух до четырёх игроков.</p>
+    <div class="actions"><a class="button primary" href="#rooms">Играть</a><a class="button" href="index.html?new=1">Создать колоду</a><button id="resume" hidden>Вернуться в комнату</button></div>
+   </div>
+   <div class="fan" aria-hidden="true"><img src="Ю-063.webp" alt=""><img src="П-009.webp" alt=""><img src="Ю-061.webp" alt=""></div>
+  </section>
+  <div class="menus">
+   <section class="panel" id="rooms">
+    <h2>Игровые комнаты</h2>
+    <div class="fields">
+     <label>Имя игрока<input id="name" maxlength="30" autocomplete="nickname"></label>
+     <label>Размер комнаты<select id="capacity"><option value="2">2 игрока</option><option value="3">3 игрока</option><option value="4">4 игрока</option></select></label>
+     <button class="primary" id="create">Создать комнату</button>
+    </div>
+    <div class="fields"><label>Код комнаты<input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Присоединиться</button></div>
+   </section>
+   <section class="panel"><h2>Мои колоды</h2><div id="menu-decks" class="saved-list"></div><p><a href="index.html">Открыть редактор</a></p></section>
+  </div>
+ </div>
+ <section id="room" class="panel" hidden>
+  <div class="actions"><h2 id="title"></h2><button id="copy-code" type="button">Скопировать код</button><button id="leave">В меню</button></div>
+  <p id="phase" role="status"></p><div id="players"></div>
+  <div class="fields" id="lobby-deck"><label>Колода для партии<select id="deck-picker"></select></label><button class="primary" id="ready">Подтвердить колоду</button></div>
+  <button class="primary" id="start">Начать раздачу</button>
+  <div id="table"></div>
+  <section id="hand-section" aria-label="Рука"><h3>Карты в руке</h3><div id="hand"></div><button class="primary" id="confirm">Утвердить руку</button></section>
+ </section>
+ <p id="error" role="alert"></p>
+</main>
+ <script type="module" src="theme.js"></script>
+ <script type="module" src="online.js"></script>
+</body>
+</html>
