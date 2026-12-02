@@ -21,7 +21,7 @@
    <div>
     <h1 id="main-title">Кровь и Корона</h1>
     <p>Собери колоду, выбери правителя и пригласи друзей на партию от двух до четырёх игроков.</p>
-    <div class="actions"><a class="button primary" href="#rooms">Играть</a><a class="button" href="index.html?new=1">Создать колоду</a><button id="resume" hidden>Вернуться в комнату</button></div>
+    <div class="actions"><a class="button primary" href="#solo">Играть с ботом</a><a class="button" href="#rooms">Играть с друзьями</a><a class="button" href="index.html?new=1">Создать колоду</a><button id="resume" hidden>Вернуться в комнату</button></div>
    </div>
    <div class="fan" aria-hidden="true"><img src="Ю-063.webp" alt=""><img src="П-009.webp" alt=""><img src="Ю-061.webp" alt=""></div>
   </section>
@@ -36,12 +36,25 @@
     <div class="fields"><label>Код комнаты<input id="code" maxlength="8" autocapitalize="characters"></label><button id="join">Присоединиться</button></div>
    </section>
    <section class="panel"><h2>Мои колоды</h2><div id="menu-decks" class="saved-list"></div><p><a href="index.html">Открыть редактор</a></p></section>
+   <section class="panel" id="solo">
+    <h2>Дуэль с ботом</h2>
+    <div class="fields">
+     <label>Твоя колода<select id="solo-deck"></select></label>
+     <label id="solo-side-label" hidden>Сторона Редании<select id="solo-side"><option value="royal">Рейнард III</option><option value="rebels">Рулен II</option></select></label>
+     <label>Сложность<select id="solo-difficulty"><option value="tactical">Тактическая</option><option value="easy">Тренировочная</option></select></label>
+     <button class="primary" id="solo-start">Начать дуэль</button>
+    </div>
+   </section>
   </div>
  </div>
  <section id="room" class="panel" hidden>
   <div class="actions"><h2 id="title"></h2><button id="copy-code" type="button">Скопировать код</button><button id="leave">В меню</button></div>
   <p id="phase" role="status"></p><div id="players"></div>
   <div class="fields" id="lobby-deck"><label>Колода для партии<select id="deck-picker"></select></label><button class="primary" id="ready">Подтвердить колоду</button></div>
+  <div class="fields" id="bot-controls" hidden>
+   <label>Сложность бота<select id="room-difficulty"><option value="tactical">Тактическая</option><option value="easy">Тренировочная</option></select></label>
+   <button id="add-bot">Добавить бота</button>
+  </div>
   <button class="primary" id="start">Начать раздачу</button>
   <div id="table"></div>
   <section id="hand-section" aria-label="Рука"><h3>Карты в руке</h3><div id="hand"></div><button class="primary" id="confirm">Утвердить руку</button></section>

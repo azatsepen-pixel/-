@@ -1,9 +1,15 @@
-import {activeDeckId,deckIssue,listDecks,selectDeck} from './decks.mjs';
+import {activeDeckId,deckIssue,listDecks,selectDeck,starterDeck} from './decks.mjs';
 function price(c){if(!c)return '';const k=c.id[0];if(k==='П')return 'Правитель · вне колоды';if(k==='Д')return c.stats;return 'Цена: '+c.stats.split('/')[0]+' '+({Ю:'золото',Р:'вера',М:'мана',С:'влияние'}[k]);}
 let selected=null, attacker=null;
-const $=id=>document.getElementById(id);let session=JSON.parse(sessionStorage.getItem('kk-session')||'null'),busy=false,menuOnly=false;const cards=await fetch('cards.json').then(r=>r.json());const byId=new Map(cards.map(c=>[c.id,c]));const names=new Map(cards.map(c=>[c.id,c.name]));function draw(s){if(menuOnly)return;for(const c of s.tokens||[]){byId.set(c.id,c);names.set(c.id,c.name)}$('entry').hidden=true;$('room').hidden=false;$('title').textContent='Комната '+s.code+' · '+s.players.length+'/'+s.capacity;$('phase').textContent=({lobby:'Ожидание игроков',mulligan:'Стартовая замена',income:'Выбор дополнительного дохода',battle:'Основная фаза',finished:'Партия завершена'})[s.phase];$('players').replaceChildren(...s.players.map((p,i)=>{let e=document.createElement('p');e.textContent=`${i+1}. ${p.name}${i===s.me?' (вы)':''} — ${names.get(p.ruler)||'правитель не выбран'} · ${s.phase==='lobby'?(p.ready?'готов':'не готов'):`карт: ${p.handCount}, золото: ${p.gold}, вера: ${p.faith}, мана: ${p.mana}, влияние: ${p.influence}`}`;return e}));$('lobby-deck').hidden=s.phase!=='lobby';$('hand-section').hidden=s.phase==='lobby';showSide(s.phase);
+const $=id=>document.getElementById(id);let session=JSON.parse(sessionStorage.getItem('kk-session')||'null'),busy=false,menuOnly=false;const cards=await fetch('cards.json').then(r=>r.json());const byId=new Map(cards.map(c=>[c.id,c]));const names=new Map(cards.map(c=>[c.id,c.name]));function draw(s){if(menuOnly)return;for(const c of s.tokens||[]){byId.set(c.id,c);names.set(c.id,c.name)}$('entry').hidden=true;$('room').hidden=false;$('title').textContent='Комната '+s.code+' · '+s.players.length+'/'+s.capacity;$('phase').textContent=({lobby:'Ожидание игроков',mulligan:'Стартовая замена',income:'Выбор дополнительного дохода',battle:'Основная фаза',finished:'Партия завершена'})[s.phase];$('players').replaceChildren(...s.players.map((p,i)=>{let e=document.createElement('p');e.textContent=`${i+1}. ${p.name}${p.bot?(p.bot==='easy'?' · тренировочный':' · тактический'):''}${i===s.me?' (вы)':''} — ${names.get(p.ruler)||'правитель не выбран'} · ${s.phase==='lobby'?(p.ready?'готов':'не готов'):`карт: ${p.handCount}, золото: ${p.gold}, вера: ${p.faith}, мана: ${p.mana}, влияние: ${p.influence}`}`;
+if(p.bot&&s.host&&s.phase==='lobby'){
+ const remove=document.createElement('button');remove.textContent='Убрать';
+ remove.setAttribute('aria-label','Убрать '+p.name);remove.onclick=()=>act('removeBot',{seat:i});e.append(' ',remove);
+}
+return e}));$('lobby-deck').hidden=s.phase!=='lobby';
+$('bot-controls').hidden=s.phase!=='lobby'||!s.host||s.players.length>=s.capacity;$('hand-section').hidden=s.phase==='lobby';showSide(s.phase);
 $('copy-code').onclick=async()=>{try{await navigator.clipboard.writeText(s.code);$('copy-code').textContent='Код скопирован';}
-catch{$('copy-code').textContent=s.code;}};$('start').hidden=s.phase!=='lobby'||!s.host;$('start').disabled=s.players.length!==s.capacity||!s.players.every(p=>p.ready);$('confirm').hidden=s.phase!=='mulligan'||s.confirmed;$('confirm').textContent=`Утвердить руку (осталось замен: ${s.attempts})`;drawTable(s);$('hand').replaceChildren(...s.hand.map((id,i)=>{let b=document.createElement('button'),img=document.createElement('img');img.src=encodeURIComponent(id)+'.webp';img.alt=names.get(id);const c=byId.get(id), label=document.createElement('div');label.textContent=price(c);const key=({Ю:'gold',Р:'faith',М:'mana',С:'influence'})[c.id[0]];label.className='card-price';if(key&&s.players[s.me][key]<Number(c.stats.split('/')[0]))label.style.color='var(--danger)';b.append(img,label,document.createTextNode(s.phase==='mulligan'&&!s.confirmed?'Заменить':names.get(id)));b.disabled=!(s.phase==='mulligan'&&!s.confirmed)&&!(s.phase==='battle'&&s.turn===s.me);b.onclick=()=>{if(s.phase==='mulligan')act('replace',{index:i});else{attacker=null;selected=i;inspected={id};drawTable(s)}};return b}))}async function act(action,extra={}){if(busy)return;if(action==='create'||action==='join')menuOnly=false;busy=true;try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...session,action,...extra})});let s=await r.json();if(!r.ok)throw Error(s.error);session={code:s.code,token:s.token};sessionStorage.setItem('kk-session',JSON.stringify(session));draw(s);if(action!=='state')$('error').textContent=''}catch(e){$('error').textContent=e.message;if(action==='state'&&e.message==='Сессия не найдена'){session=null;resume.hidden=true;sessionStorage.removeItem('kk-session');$('entry').hidden=false;$('room').hidden=true}}finally{busy=false}}$('create').onclick=()=>act('create',{name:$('name').value,capacity:+$('capacity').value});$('join').onclick=()=>act('join',{name:$('name').value,code:$('code').value.trim()});const redania=document.createElement('label');
+catch{$('copy-code').textContent=s.code;}};$('start').hidden=s.phase!=='lobby'||!s.host;$('start').disabled=s.players.length!==s.capacity||!s.players.every(p=>p.ready);$('confirm').hidden=s.phase!=='mulligan'||s.confirmed;$('confirm').textContent=`Утвердить руку (осталось замен: ${s.attempts})`;drawTable(s);$('hand').replaceChildren(...s.hand.map((id,i)=>{let b=document.createElement('button'),img=document.createElement('img');img.src=encodeURIComponent(id)+'.webp';img.alt=names.get(id);const c=byId.get(id), label=document.createElement('div');label.textContent=price(c);const key=({Ю:'gold',Р:'faith',М:'mana',С:'influence'})[c.id[0]];label.className='card-price';if(key&&s.players[s.me][key]<Number(c.stats.split('/')[0]))label.style.color='var(--danger)';b.append(img,label,document.createTextNode(s.phase==='mulligan'&&!s.confirmed?'Заменить':names.get(id)));b.disabled=!(s.phase==='mulligan'&&!s.confirmed)&&!(s.phase==='battle'&&s.turn===s.me);b.onclick=()=>{if(s.phase==='mulligan')act('replace',{index:i});else{attacker=null;selected=i;inspected={id};drawTable(s)}};return b}))}async function act(action,extra={}){if(busy)return;if(['create','join','solo'].includes(action))menuOnly=false;busy=true;try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...session,action,...extra})});let s=await r.json();if(!r.ok)throw Error(s.error);session={code:s.code,token:s.token};sessionStorage.setItem('kk-session',JSON.stringify(session));draw(s);if(action!=='state')$('error').textContent=''}catch(e){$('error').textContent=e.message;if(action==='state'&&e.message==='Сессия не найдена'){session=null;resume.hidden=true;sessionStorage.removeItem('kk-session');$('entry').hidden=false;$('room').hidden=true}}finally{busy=false}}$('create').onclick=()=>act('create',{name:$('name').value,capacity:+$('capacity').value});$('join').onclick=()=>act('join',{name:$('name').value,code:$('code').value.trim()});const redania=document.createElement('label');
 redania.textContent='Сторона Редании ';
 const side=document.createElement('select');
 for(const [value,text] of [['','Выберите сторону'],['royal','Рейнард III'],['rebels','Рулен II']]){
@@ -12,6 +18,20 @@ for(const [value,text] of [['','Выберите сторону'],['royal','Ре
 redania.append(side);
 $('ready').before(redania);
 const picker=$('deck-picker');
+const soloPicker=$('solo-deck');
+const soloSelection=()=>library.find(entry=>entry.id===soloPicker.value);
+function showSoloSide(){
+ const ruler=soloSelection()?.ruler||soloPicker.value;
+ $('solo-side-label').hidden=ruler!=='П-003';
+}
+soloPicker.onchange=showSoloSide;
+$('solo-start').onclick=()=>{
+ const selected=soloSelection();
+ const ruler=selected?.ruler||soloPicker.value;
+ const deck=selected?.deck||starterDeck(cards,ruler);
+ act('solo',{name:$('name').value.trim()||'Игрок',ruler,deck,side:$('solo-side').value,difficulty:$('solo-difficulty').value});
+};
+$('add-bot').onclick=()=>act('addBot',{difficulty:$('room-difficulty').value});
 let library=[];
 let phase='lobby';
 function refreshLibrary(){
@@ -21,6 +41,14 @@ function refreshLibrary(){
   [new Option('Сначала создайте колоду','')]));
  if(library.some(entry=>entry.id===previous))picker.value=previous;
  $('ready').disabled=!library.length;
+ const soloPrevious=soloPicker.value||activeDeckId();
+ const generated=document.createElement('optgroup');generated.label='Готовые наборы';
+ for(const card of cards.filter(c=>c.id.startsWith('П-')))generated.append(new Option(card.name,card.id));
+ const stored=document.createElement('optgroup');stored.label='Мои колоды';
+ for(const entry of library)stored.append(new Option(entry.name,entry.id));
+ soloPicker.replaceChildren(...(library.length?[stored]:[]),generated);
+ if([...soloPicker.options].some(option=>option.value===soloPrevious))soloPicker.value=soloPrevious;
+ showSoloSide();
  const entries=library.map(entry=>{
   const item=document.createElement('div');item.className='saved-item';
   const description=document.createElement('span');description.textContent=entry.name+' · '+names.get(entry.ruler);
