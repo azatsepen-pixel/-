@@ -23,11 +23,36 @@ body.in-game{overflow:hidden}#room.playing{height:100vh;height:100dvh;display:gr
 dialog{color:var(--ink);background:#29231b;border:1px solid var(--gold);border-radius:9px;width:min(94vw,740px);max-height:90dvh;padding:12px}dialog::backdrop{background:#100e0bbb}#dialog-close{float:right;margin:0 0 4px 8px}#dialog-body{clear:both}.preview{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:10px}.preview img{width:100%;max-height:66dvh;object-fit:contain;align-self:start}.preview article{min-width:0;overflow-wrap:anywhere}.preview p{margin:.5rem 0}.preview h3{color:var(--gold);font-size:1rem}.choice-list{display:grid;gap:4px;margin-top:.55rem}.discard-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(85px,1fr));gap:6px}.discard-list img{width:100%;height:100px;object-fit:contain}
 @media(max-width:670px) and (orientation:portrait){.field{grid-template-rows:minmax(0,var(--opponents)) minmax(0,1.12fr)}.opponents{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr);grid-auto-columns:minmax(0,1fr)}.player-board{grid-template-columns:minmax(43px,16%) minmax(0,1fr) minmax(54px,18%)}.slot .unit-stats{padding:1px 0}.preview{font-size:.85rem}}
 @media(max-height:500px) and (orientation:landscape){#room.playing{grid-template-rows:auto minmax(0,1fr) minmax(42px,19dvh)}.controls button,.playing #room-head button{padding:2px 6px}}
+
+.menu-actions{display:flex;flex-wrap:wrap;gap:6px;margin:.6rem 0}.menu-panel{margin-top:.65rem;padding:.7rem;background:var(--panel);border:1px solid var(--line);border-radius:6px}.menu-panel h2{margin-bottom:.35rem}.menu-panel label{display:inline-grid;gap:3px;margin:4px 8px 4px 0}.menu-panel select{max-width:100%}#entry-error{color:var(--error,#ffc0aa)}#entry{max-width:52rem}#intro{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#entry .menu-panel a{margin-right:.5rem}
+:root[data-theme=light]{color-scheme:light;--ink:#25271f;--gold:#674522;--line:#ac977a;--panel:#fff6e2;--accent:#367447;--error:#9b2830}
+:root[data-theme=light] body{background:#ede3ce}:root[data-theme=light] :is(button,input,select,dialog,.slot,.territory){background:#fbf1df;color:var(--ink)}:root[data-theme=light] .player-board{background:#e2d5bb}:root[data-theme=light] .player-board.current{border-color:#674522}:root[data-theme=light] .pile{background:#eee0ca;box-shadow:inset 0 0 0 3px #bca88b}:root[data-theme=light] #deck{background:repeating-linear-gradient(135deg,#eadbc2 0 3px,#e0cbaa 3px 7px)}:root[data-theme=light] #error{color:var(--error)}
 </style>
 </head>
 <body>
-<header id="intro"><h1>Кровь и Корона</h1><a href="index.html">Коллекция и редактор колоды</a></header>
-<section id="entry"><input id="name" placeholder="Имя игрока" maxlength="30"><select id="capacity" aria-label="Число игроков"><option>2</option><option>3</option><option>4</option></select><button id="create">Создать комнату</button><br><input id="code" placeholder="Код комнаты"><button id="join">Присоединиться</button><p id="entry-error" role="alert"></p></section>
+<header id="intro"><h1>Кровь и Корона</h1><button type="button" id="theme-toggle">Светлая тема</button></header>
+<section id="entry" aria-label="Главное меню">
+<h2>Главное меню</h2>
+<div class="menu-actions"><a href="index.html">Коллекция и редактор колод</a></div>
+<div class="menu-panel">
+<h2>Колоды</h2>
+<label>Мои колоды <select id="my-decks"></select></label>
+<label>Готовые колоды <select id="starter-decks"></select></label>
+<button id="use-starter">Выбрать готовую</button>
+<p id="deck-status" aria-live="polite"></p>
+</div>
+<div class="menu-panel">
+<h2>Играть</h2>
+<label>Имя игрока <input id="name" autocomplete="nickname" maxlength="30"></label>
+<label>Игроков <select id="capacity"><option>2</option><option>3</option><option>4</option></select></label>
+<div class="menu-actions"><button id="create">Создать онлайн-комнату</button></div>
+<label>Код комнаты <input id="code" autocomplete="off"></label>
+<button id="join">Присоединиться</button>
+<div class="menu-actions"><button id="bot-easy">Тренировка с ботами</button><button id="bot-tactical">Тактика с ботами</button></div>
+<label id="menu-redania-choice" hidden>Сторона Редании <select id="menu-redania"><option value="">Выберите сторону</option><option value="royal">Рейнард III</option><option value="rebel">Рулен II</option></select></label>
+</div>
+<p id="entry-error" role="alert"></p>
+</section>
 <main id="room" hidden>
 <header id="room-head"><h2 id="title"></h2><span id="phase"></span><button id="leave">Выйти</button><p id="error" role="alert"></p></header>
 <div id="lobby"><div id="players"></div><label id="redania-choice" hidden>Сторона Редании <select id="redania-side"><option value="">Выберите сторону</option><option value="royal">Рейнард III</option><option value="rebel">Рулен II</option></select></label><button id="ready">Подтвердить сохранённую колоду</button><button id="start">Начать раздачу</button></div>
@@ -36,6 +61,7 @@ dialog{color:var(--ink);background:#29231b;border:1px solid var(--gold);border-r
 <button id="confirm">Утвердить руку</button>
 </main>
 <dialog id="inspect"><button id="dialog-close" aria-label="Закрыть">×</button><div id="dialog-body"></div></dialog>
+<script type="module" src="theme.js"></script>
 <script type="module" src="online.js"></script>
 </body>
 </html>

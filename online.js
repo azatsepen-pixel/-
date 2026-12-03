@@ -1,10 +1,11 @@
+import {activeDeckId,listDecks,selectDeck,starterDeck} from './decks.mjs';
 const $ = id => document.getElementById(id);
 const resources = {gold:'Золото', mana:'Мана', faith:'Вера', influence:'Влияние'};
 const phaseNames = {lobby:'Ожидание игроков',mulligan:'Стартовая замена',income:'Выбор дохода',startEffects:'Начало хода',endEffects:'Конец хода',reaction:'Реакция',eventDecision:'Решение по событию',survival:'Спасение',sacrifice:'Самопожертвование',battle:'Основная фаза',finished:'Партия завершена'};
 const cards = await fetch('cards.json').then(response => response.json());
 const byId = new Map(cards.map(card => [card.id,card]));
 let session = JSON.parse(sessionStorage.getItem('kk-session') || 'null');
-let state, snapshot, busy = false, selected = null, attacker = null, holding = false;
+let state, snapshot, leaving = false, busy = false, selected = null, attacker = null, holding = false;
 
 function add(parent, tag, text = '', className = '') {
   const element = document.createElement(tag);
@@ -33,6 +34,36 @@ function rulerName(player) {
 function readDraft() {
   try { return JSON.parse(localStorage.getItem('kk-draft') || '{}') ?? {}; }
   catch { return {}; }
+}
+const rulers = cards.filter(card => card.id.startsWith('П-'));
+function draftForGame() {
+  const id = activeDeckId();
+  if(id.startsWith('starter:')) {
+    const ruler = id.slice(8);
+    if(rulers.some(card => card.id === ruler)) return {ruler,deck:starterDeck(cards,ruler)};
+  }
+  return listDecks(byId).find(deck => deck.id === id) || readDraft();
+}
+function populateMenu() {
+  const id = activeDeckId();
+  add($('my-decks'),'option','Выберите сохранённую').value = '';
+  for(const deck of listDecks(byId)) add($('my-decks'),'option',deck.name).value = deck.id;
+  for(const ruler of rulers) add($('starter-decks'),'option',ruler.name).value = ruler.id;
+  if(id.startsWith('starter:')) $('starter-decks').value = id.slice(8);
+  else if(id) $('my-decks').value = id;
+  updateDeckStatus();
+}
+function updateDeckStatus() {
+  const draft = draftForGame();
+  $('deck-status').textContent = draft.deck?.length === 40
+    ? 'Выбрана: '+(draft.name || byId.get(draft.ruler)?.name || 'сохранённая колода')+' · 40 карт'
+    : 'Выберите готовую колоду или сохраните свою в редакторе';
+  $('menu-redania-choice').hidden = draft.ruler !== 'П-003';
+}
+function startBotGame(mode) {
+  const draft = draftForGame();
+  act('createBots',{name:$('name').value.trim() || 'Вы',capacity:Number($('capacity').value),mode,
+    ruler:draft.ruler,deck:draft.deck,redaniaSide:$('menu-redania').value});
 }
 function dialog(title) {
   const body = $('dialog-body');
@@ -278,7 +309,7 @@ function draw(s) {
   $('players').replaceChildren();
   for(const p of s.players) add($('players'),'p',p.name+' · '+rulerName(p)+' · '+(p.ready ? 'готов' : 'ожидание'));
   $('ready').hidden = s.phase !== 'lobby';
-  $('redania-choice').hidden = s.phase !== 'lobby' || readDraft().ruler !== 'П-003';
+  $('redania-choice').hidden = s.phase !== 'lobby' || draftForGame().ruler !== 'П-003';
   $('start').hidden = s.phase !== 'lobby' || !s.host;
   $('start').disabled = s.players.length !== s.capacity || !s.players.every(p => p.ready);
   $('confirm').hidden = s.phase !== 'mulligan' || s.confirmed;
@@ -304,11 +335,12 @@ function draw(s) {
   drawHand();
 }
 async function act(action, data = {}) {
-  if(busy || (action === 'state' && holding)) return;
+  if(leaving || busy || (action === 'state' && holding)) return;
   busy = true;
   try {
     const response = await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...session,action,...data})});
     const next = await response.json();
+    if(leaving) return;
     if(!response.ok) throw Error(next.error);
     session = {code:next.code,token:next.token};
     sessionStorage.setItem('kk-session',JSON.stringify(session));
@@ -326,12 +358,21 @@ async function act(action, data = {}) {
 $('create').onclick = () => act('create',{name:$('name').value,capacity:Number($('capacity').value)});
 $('join').onclick = () => act('join',{name:$('name').value,code:$('code').value.trim()});
 $('ready').onclick = () => {
-  const draft = readDraft();
+  const draft = draftForGame();
   act('ready',{deck:draft.deck,ruler:draft.ruler,redaniaSide:$('redania-side').value});
 };
 $('start').onclick = () => act('start');
 $('confirm').onclick = () => act('confirm');
-$('leave').onclick = () => { sessionStorage.removeItem('kk-session'); location.reload(); };
+$('leave').onclick = () => { leaving = true; session = null; sessionStorage.removeItem('kk-session'); location.reload(); };
 $('dialog-close').onclick = () => $('inspect').close();
+$('my-decks').onchange = () => { selectDeck($('my-decks').value); updateDeckStatus(); };
+$('use-starter').onclick = () => {
+  selectDeck('starter:'+$('starter-decks').value);
+  $('my-decks').value = '';
+  updateDeckStatus();
+};
+$('bot-easy').onclick = () => startBotGame('easy');
+$('bot-tactical').onclick = () => startBotGame('tactical');
+populateMenu();
 if(session) act('state');
 setInterval(() => { if(session) act('state'); },1500);

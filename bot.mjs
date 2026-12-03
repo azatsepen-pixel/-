@@ -1,7 +1,4 @@
 import {ability,rank,stats} from './abilities.mjs';
-import {allianceBonus,diplomacyAction,diplomacyOptions,reconcilePacts} from './diplomacy.mjs';
-import {mountainChoices,mountainPick} from './events.mjs';
-import {respondToSpell,spellConsentOptions} from './extra.mjs';
 import {confirm,replace} from './setup.mjs';
 import {attackCheck,options,tableAction} from './table.mjs';
 
@@ -44,11 +41,12 @@ function incomeChoice(g,map){
 
 function combatScore(r,p,b,map){
  const {g,t,u,a,v,def,building}=attackCheck(r,p,b,map);
+ if(b.targetRow==='dragon')return 12+u.atk;
  const atk=stats(g,u,b.row,b.slot,r.round,map).atk;
  const pierce=Math.max(rank(a,'Пробитие'),...(u.blessings||[]).map(mark=>mark.pierce||0))+
   (u.id==='Ю-057'?3:0)+(!/Дальний бой/.test(a)?rank(a,'Фехтование'):0);
  const verdict=v&&/Вероломство|Неподконтрольность/.test(ability(v,map))?rank(a,'Приговор'):0;
- const damage=Math.max(1,atk+verdict+allianceBonus(r,r.turn,b.target)-Math.max(0,def-pierce));
+ const damage=Math.max(1,atk+verdict-Math.max(0,def-pierce));
  if(u.frozen)return 3;
  if(b.targetRow==='ruler')return damage>=t.game.hp?160:13+damage*1.85+(t.game.hp<=12?4:0);
  if(building)return damage>=building.hp?23+damage:4+damage;
@@ -81,6 +79,7 @@ function extraScore(r,p,move,card,map){
   const order=move.mode.split(',').map(Number);
   return 100+order.reduce((score,index,i)=>{
    const candidate=map.get(top[Number(index)]);
+   if(!candidate)return score;
    const available=g[resources[candidate.id[0]]]||0;
    return score+(isUnit(candidate)?4:1)+(cost(candidate)<=available?4:0)-i*.15*cost(candidate)+
     (i===0&&cost(candidate)<=available?12:0);
@@ -146,52 +145,44 @@ function candidates(r,p,map){
  return moves;
 }
 
-export function hasBotWork(room,map){
- return room.phase==='battle'&&room.players.some(p=>p.bot&&(
-  mountainChoices(room,p,map).length||spellConsentOptions(room,p,map).length||
-  diplomacyOptions(room,p).some(c=>c.kind==='accept'))
- )||['income','battle'].includes(room.phase)&&room.players[room.turn]?.bot&&!room.mountainContest;
-}
 
+const battlePhases=new Set(['income','battle']);
+function botWithResponse(room,map){
+ if(battlePhases.has(room.phase)||room.phase==='finished'||room.phase==='mulligan')return null;
+ return room.players.find(player=>player.bot&&options(room,player,map).special.length);
+}
+export function hasBotWork(room,map){
+ return !!botWithResponse(room,map)||(battlePhases.has(room.phase)&&!!room.players[room.turn]?.bot);
+}
 export function botStep(room,map){
- for(const p of room.players.filter(player=>player.bot)){
-  const mountain=mountainChoices(room,p,map);
-  if(mountain.length){
-   const best=choose(mountain.map(choice=>{
-    if(choice.mode==='pass')return {...choice,score:0};
-    const [row,slot]=choice.mode.split(' ');
-    const u=p.game[row][slot];const power=stats(p.game,u,row,+slot,room.round,map);
-    return {...choice,score:power.atk+power.def+u.hp};
-   }));
-   mountainPick(room,p,best,map);return;
-  }
-  const consent=spellConsentOptions(room,p,map);
-  if(consent.length){respondToSpell(room,p,consent[0],map);return;}
-  const offers=diplomacyOptions(room,p).filter(choice=>choice.kind==='accept'||choice.kind==='decline');
-  if(offers.length){
-   const active=room.players[room.turn].game;
-   diplomacyAction(room,p,offers.find(choice=>choice.kind===(active.hp>=p.game.hp+6?'accept':'decline')),map);
-   return;
-  }
+ const responder=botWithResponse(room,map);
+ if(responder){
+  const choices=options(room,responder,map).special;
+  let move;
+  if(room.phase==='survival')move=choices.find(choice=>choice.mode!=='decline');
+  else if(room.phase==='reaction')move=choices.find(choice=>choice.mode==='cancel');
+  else if(room.phase==='startEffects'||room.phase==='endEffects')
+   move=choose(choices.map(choice=>({...choice,score:extraScore(room,responder,choice,null,map)})));
+  tableAction(room,responder,{action:'extra',...(move||choices[0])},map);
+  return;
  }
  const p=room.players[room.turn];
- if(!p?.bot||room.mountainContest)return;
+ if(!p?.bot)return;
  if(room.phase==='income'){
   p.botMoves=0;
   tableAction(room,p,{action:'income',resource:incomeChoice(p.game,map)},map);
  }else if(room.phase==='battle'){
-  const moves=p.botMoves>=36?[]:candidates(room,p,map);
+  const moves=p.botMoves>=40?[]:candidates(room,p,map);
   for(const move of moves){
-   const variation=p.bot==='easy'&&move.score<100?8:0;
-   move.score+=Math.random()*variation;
+   if(move.kind==='diplomacy'||move.kind==='allySpell')move.score=-1;
+   else if(p.bot==='easy'&&move.score<100)move.score+=Math.random()*9;
   }
   moves.sort((a,b)=>b.score-a.score);
   for(const move of moves){
    if(move.score<=4)break;
-   try{tableAction(room,p,move,map);p.botMoves++;reconcilePacts(room);return;}
+   try{tableAction(room,p,move,map);p.botMoves++;return;}
    catch(error){console.warn('Действие бота недоступно:',move.action,move.kind||'',error.message);}
   }
   tableAction(room,p,{action:'end'},map);
  }
- reconcilePacts(room);
 }
