@@ -114,7 +114,7 @@ function continueTurn(r,p,map) {
   }
   if(available.length)return;
   if(r.phase==='endEffects'){
-    for(const u of [...g.front,...g.back])if(u){delete u.disease;u.blessings=(u.blessings||[]).filter(b=>!b.endThisTurn);}
+    for(const u of [...g.front,...g.back])if(u){delete u.frozen;delete u.disease;u.blessings=(u.blessings||[]).filter(b=>!b.endThisTurn);}
     extraEnd(g,map);
     delete g.rebelRally;delete g.betrayalTarget;
     advance(r,map);
@@ -141,10 +141,10 @@ function recordAttack(r,p,b,unit,target){
  if(r.attackAnimations.length>24)r.attackAnimations.shift();
 }
 function attack(r,p,b,map){
- if(b.targetRow==='dragon'){const {g,u,a,ranged}=attackCheck(r,p,b,map);u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u);const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));damageDragon(r,p,Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk-Math.max(0,r.dragon.def-pierce)));return;}
+ if(b.targetRow==='dragon'){const {g,u,a,ranged}=attackCheck(r,p,b,map);u.used=true;u.acted=true;if(u.hypnosis){delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u);const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));damageDragon(r,p,Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk-Math.max(0,r.dragon.def-pierce)));return;}
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
  const verdict=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?verdictBonus(g,Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0))):0;
- const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u,v||building||{id:t.ruler});if(verdict)recordFace(g,'verdicts');
+ const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.hypnosis){delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u,v||building||{id:t.ruler});if(verdict)recordFace(g,'verdicts');
  if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-Math.max(rank(a,'Оберег'),objectWard(g,u,map))));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
   if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){
     const revenge=Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(blessing=>blessing.revenge||0));
@@ -166,11 +166,11 @@ export function attackCheck(r,p,b,map){
  const g=p.game,t=r.players[b.target];
  if(b.targetRow==='dragon'&&b.target===-1&&b.targetSlot===0&&r.dragon){
   const u=['front','back'].includes(b.row)&&Number.isInteger(b.slot)?g[b.row][b.slot]:null;
-  if(!u||sealed(u)||u.used||['Р-061','Р-062'].includes(u.id))fail('Юнит не готов');
+  if(!u||sealed(u)||u.used||u.frozen||['Р-061','Р-062'].includes(u.id))fail('Юнит не готов');
   const a=u.judgeBy===undefined?map.get(u.id).ability:'';if(u.prison&&!/Неудержимость/.test(a))fail('Кристаллическая темница');return {g,u,a,ranged:/Дальний бой/.test(a)};
  }
  if(!t||t===p||t.game.hp<=0||!['front','back'].includes(b.row)||!Number.isInteger(b.slot))fail('Недопустимая цель');
- const u=g[b.row][b.slot];if(!u||u.used||sealed(u))fail('Юнит не готов');
+ const u=g[b.row][b.slot];if(!u||u.used||u.frozen||sealed(u))fail('Юнит не готов');
  const a=ability(u,map)+" "+(u.equipment||[]).map(id=>map.get(id).ability).join(" "), ranged=/Дальний бой/.test(a), enemy=t.game;
  if(protectedPair(r,r.players.indexOf(p),b.target)&&!/Вероломство/.test(a)&&!(isSin(u.id)&&sinTier(g)>=7)&&!(b.targetRow!=='ruler'&&b.targetRow!=='building'&&(/Неподконтрольность/.test(a)||thrallLevel(u)>=5)))fail('Действует пакт');
  if(u.prison&&!/Неудержимость/.test(a))fail('Кристаллическая темница');
@@ -201,7 +201,7 @@ function maybeMagicReaction(r,p,b,map){
     const player=(r.turn+offset)%r.players.length;
     const enemy=r.players[player].game;
     if(enemy.hp<=0||enemy.magicSilence||protectedPair(r,r.turn,player))continue;
-    const canReact=id=>[...enemy.front,...enemy.back].some(u=>u?.id===id&&!u.prison&&!u.suppressed&&
+    const canReact=id=>[...enemy.front,...enemy.back].some(u=>u?.id===id&&!u.frozen&&!u.prison&&!u.suppressed&&
       u.judgeBy===undefined&&u.seal?.mode!=='silence');
     const reduce=directSpell&&b.target===player&&enemy.mana>=2&&enemy.reactionRound!==r.round&&canReact('М-050');
     const cancel=enemy.mana>=4&&enemy.aelarionRound!==r.round&&canReact('М-061');
@@ -220,7 +220,7 @@ function resolveReaction(r,p,b,map){
   if(b.mode==='reduce'){g.mana-=2;g.reactionRound=r.round;g.reactionReduction=2;}
   if(b.mode==='cancel'){
     g.mana-=4;g.aelarionRound=r.round;
-    consumeCounteredSpell(caster,cast,map.get(caster.game.hand[cast.index]));
+    consumeCounteredSpell(caster,cast,map.get(caster.game.hand[cast.index]));magicLink(caster.game,map);
     absorbHostileSpell(r,caster,map);
     recordFace(caster.game,'cards');
   }

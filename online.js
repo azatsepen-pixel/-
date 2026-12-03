@@ -136,7 +136,7 @@ function showUnitEffects(parent,unit) {
   const good=(unit.passiveBonuses||[]).map(({source,atk,def,effect})=>[source,atk&&'+'+atk+' АТК',def&&'+'+def+' ЗЩТ',effect].filter(Boolean).join(' · '));
   const bad=[];
   for(const [key,label] of Object.entries({
-    frozen:'Заморозка',prison:'Кристаллическая темница',suppressed:'Подавление',
+    frozen:'Заморозка · атака и активные способности недоступны до конца своего хода',prison:'Кристаллическая темница',suppressed:'Подавление',
     immobilized:'Обездвиживание',hypnosis:'Гипноз',disease:'Болезнь · −1 АТК',
     puppet:'Кукла',morgulJudged:'Лик Судьи'
   })) if(unit[key]) bad.push(label);
