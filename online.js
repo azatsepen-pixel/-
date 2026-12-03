@@ -115,6 +115,9 @@ function preview(id, unit, index, player) {
     add(detail,'p',[(unit.atk === undefined ? '' : 'АТК '+unit.atk),'ОЗ '+unit.hp+'/'+(unit.maxHp ?? unit.hp),'Защита '+unit.def].filter(Boolean).join(' · '));
     if(unit.used) add(detail,'p','Действие потрачено');
     if(unit.atk !== undefined) showUnitEffects(grid,unit);
+  } else if(card.type==='building'||card.type==='wonder') {
+    const [cost,hp,def]=card.stats.split('/');
+    add(detail,'p',`Цена ${cost} влияния · ОЗ ${hp} · Защита ${def}`);
   } else add(detail,'p',card.stats);
   if(index !== undefined && state.hand[index] === id && active()) {
     const choices = cardActions(index);
@@ -351,7 +354,7 @@ function drawPlayer(parent, index, targets) {
     const b = button(lands,building ? '' : String(slot+1),building && (() => attacker && targets.has(key) ? hit(key) : preview(building.id,building)),'territory');
     if(building) {
       art(b,building.id);
-      add(b,'span','♥ '+building.hp,'unit-stats');
+      add(b,'span',building.hp+'♥ '+building.def+'⛨','unit-stats');
       bindPreview(b,() => preview(building.id,building));
     }
     b.dataset.position=key;
@@ -560,3 +563,4 @@ for(const control of document.querySelectorAll('[data-book]')) control.onclick=o
 populateMenu();
 if(session) act('state');
 setInterval(() => { if(session) act('state'); },1500);
+
