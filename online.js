@@ -60,9 +60,9 @@ function updateDeckStatus() {
     : 'Выберите готовую колоду или сохраните свою в редакторе';
   $('menu-redania-choice').hidden = draft.ruler !== 'П-003';
 }
-function startBotGame(mode) {
+function startBotGame(mode,capacity) {
   const draft = draftForGame();
-  act('createBots',{name:$('name').value.trim() || 'Вы',capacity:Number($('capacity').value),mode,
+  act('createBots',{name:$('name').value.trim() || 'Вы',capacity,mode,
     ruler:draft.ruler,deck:draft.deck,redaniaSide:$('menu-redania').value});
 }
 function dialog(title) {
@@ -113,8 +113,8 @@ function preview(id, unit, index, player) {
   }
   else if(unit) {
     add(detail,'p',[(unit.atk === undefined ? '' : 'АТК '+unit.atk),'ОЗ '+unit.hp+'/'+(unit.maxHp ?? unit.hp),'Защита '+unit.def].filter(Boolean).join(' · '));
-    const effects = [unit.used && 'Действие потрачено',unit.frozen && 'Заморозка',unit.prison && 'Темница',unit.suppressed && 'Подавление',unit.poison && 'Яд '+unit.poison,unit.burn && 'Горение '+unit.burn,...(unit.equipment || []).map(item => byId.get(item)?.name),...(unit.blessings || []).map(item => byId.get(item.id)?.name)].filter(Boolean);
-    if(effects.length) add(detail,'p',effects.join(' · '));
+    if(unit.used) add(detail,'p','Действие потрачено');
+    if(unit.atk !== undefined) showUnitEffects(grid,unit);
   } else add(detail,'p',card.stats);
   if(index !== undefined && state.hand[index] === id && active()) {
     const choices = cardActions(index);
@@ -122,6 +122,114 @@ function preview(id, unit, index, player) {
     if(choices.slots.length) button(list,'Выбрать ячейку',() => { $('inspect').close(); selectSlot(index); });
     renderChoices(list,choices.effects);
   }
+}
+
+function showUnitEffects(parent,unit) {
+  const good=[],bad=[];
+  for(const [key,label] of Object.entries({
+    frozen:'Заморозка',prison:'Кристаллическая темница',suppressed:'Подавление',
+    immobilized:'Обездвиживание',hypnosis:'Гипноз',disease:'Болезнь · −1 АТК',
+    puppet:'Кукла',morgulJudged:'Лик Судьи'
+  })) if(unit[key]) bad.push(label);
+  if(unit.poison) bad.push('Яд · '+unit.poison);
+  if(unit.burn) bad.push('Горение · '+unit.burn);
+  if(unit.seal) bad.push(unit.seal.mode === 'silence' ? 'Печать · безмолвие' : 'Печать');
+  if(unit.judgeBy !== undefined) bad.push('Судья · способности подавлены');
+  if(unit.growth) good.push('Разрастание ×'+unit.growth);
+  if(unit.rage) good.push('Ярость ×'+unit.rage);
+  if(unit.micBlessed) good.push('Благословение Мицентриуса');
+  if(unit.onslaught) good.push('Натиск сработал');
+  const cursed=new Set(['М-035','М-055','М-059','М-062']);
+  for(const id of unit.equipment || []) {
+    const name=byId.get(id)?.name || id;
+    good.push('Снаряжение · '+name);
+    if(cursed.has(id)) bad.push('Проклятие · '+name);
+  }
+  for(const mark of unit.blessings || []) {
+    const penalties=[],bonuses=[];
+    for(const [key,name] of Object.entries({atk:'АТК',def:'ЗЩТ',hp:'ОЗ',ward:'Оберег',pierce:'Пробитие',revenge:'Возмездие',onslaught:'Натиск'})){
+      const amount=mark[key];
+      if(typeof amount==='number'&&amount!==0)(amount<0?penalties:bonuses).push((amount>0?'+':'')+amount+' '+name);
+    }
+    if(mark.haste) bonuses.push('Стремительность');
+    if(mark.stubborn) bonuses.push('Упрямство');
+    if(mark.loyal) bonuses.push('Верность');
+    const name=byId.get(mark.id)?.name;
+    const duration=mark.expires ? ' (до раунда '+mark.expires+')' : mark.ownStart ? ' (до начала своего хода)' : '';
+    if(penalties.length) bad.push([name,...penalties].filter(Boolean).join(' · ')+duration);
+    if(bonuses.length || (!penalties.length && name)) good.push([name,...bonuses].filter(Boolean).join(' · ')+duration);
+  }
+  const block=add(parent,'section','','effect-block');
+  block.setAttribute('aria-label','Текущие эффекты');
+  for(const [title,values,style] of [['Положительные эффекты',good,'effect-good'],['Отрицательные эффекты',bad,'effect-bad']]){
+    const section=add(block,'div','',style);
+    add(section,'h3',title);
+    if(!values.length) add(section,'p','Нет');
+    else {
+      const list=add(section,'ul');
+      for(const value of new Set(values)) add(list,'li',value);
+    }
+  }
+}
+
+const searchKey=text=>text.toLocaleLowerCase('ru').replaceAll('ё','е').trim();
+const alphabet=new Intl.Collator('ru',{numeric:true});
+let encyclopedia;
+async function openBook() {
+  const body=dialog('Энциклопедия способностей');
+  const toolbar=add(body,'div','','book-search');
+  const search=add(toolbar,'input');
+  search.type='search';
+  search.placeholder='Название способности, эффект, карта или номер';
+  search.setAttribute('aria-label','Поиск по энциклопедии');
+  const results=add(body,'div','','book-results');
+  const status=add(toolbar,'small','Загрузка…');
+  status.setAttribute('aria-live','polite');
+  try {
+    encyclopedia = encyclopedia || await fetch('encyclopedia.json').then(response => {
+      if(!response.ok) throw Error('Справочник недоступен');
+      return response.json();
+    });
+  } catch {
+    status.textContent='Справочник не загрузился. Откройте книгу ещё раз.';
+    return;
+  }
+  if(!body.contains(results))return;
+  const passive=[],activeEntries=[],named=[];
+  for(const entry of encyclopedia){
+    if(/Именная|лик Моргула|Награда за комплект/.test(entry.type+' '+entry.name))named.push(entry);
+    else if(/^(Активная|Реакция|Разовый)/.test(entry.type))activeEntries.push(entry);
+    else passive.push(entry);
+  }
+  const index = cards.map(card => ({name:card.name,type:'Карта',ids:[card.id],description:card.ability || 'Без способностей'}));
+  const sections=[['Активные способности и реакции',activeEntries],['Пассивные и автоматические способности',passive],['Способности по картам · '+cards.length,index],['Именные способности',named]];
+  for(const [,entries] of sections)entries.sort((a,b)=>alphabet.compare(a.name,b.name));
+  function render(){
+    results.replaceChildren();
+    const words=searchKey(search.value).split(/\s+/).filter(Boolean);
+    let count=0;
+    for(const [title,entries] of sections){
+      const matches=entries.filter(entry=>{
+        const haystack=searchKey([entry.name,entry.type,entry.description,...entry.ids,...entry.ids.map(id=>byId.get(id)?.name||'')].join(' '));
+        return words.every(word=>haystack.includes(word));
+      });
+      if(!matches.length)continue;
+      count+=matches.length;
+      const section=add(results,'section');
+      add(section,'h3',title);
+      for(const entry of matches){
+        const row=add(section,'details');
+        row.open=words.length>0 && matches.length<=8;
+        add(row,'summary',entry.name+(entry.type==='Карта'?' · '+entry.ids[0]:''));
+        add(row,'p',entry.description);
+        if(entry.type!=='Карта')add(row,'small',entry.type+' · '+entry.ids.join(', '));
+      }
+    }
+    status.textContent=words.length ? (count ? 'Найдено записей: '+count : 'Ничего не найдено') : encyclopedia.length+' справочных записей · '+cards.length+' карты';
+  }
+  search.oninput=render;
+  render();
+  search.focus({preventScroll:true});
 }
 function active() {
   return state.phase === 'battle' && state.turn === state.me;
@@ -150,7 +258,12 @@ function tapHand(id,index) {
   if(!active()) { preview(id,undefined,index); return; }
   const {slots,effects} = cardActions(index);
   attacker = null;
-  if(slots.length && !effects.length) { playAt(index,slots[0]); return; }
+  if(slots.length && !effects.length) {
+    if(slots.length === 1) playAt(index,slots[0]);
+    else if(selected === index) { selected = null; drawTable(); markHand(); }
+    else selectSlot(index);
+    return;
+  }
   if(!slots.length && effects.length === 1) { execute(effects[0]); return; }
   preview(id,undefined,index);
 }
@@ -221,6 +334,7 @@ function drawPlayer(parent, index, targets) {
         } else if(unit) preview(unit.id,unit);
       },'slot');
       b.classList.toggle('legal',targets.has(key));
+      b.setAttribute('aria-label',label+' · '+(slot+1)+(unit?' · '+byId.get(unit.id)?.name:''));
       b.classList.toggle('occupied',!!unit);
       b.classList.toggle('spent',!!unit?.used);
       b.classList.toggle('chosen',own && attacker?.row === row && attacker.slot === slot);
@@ -279,6 +393,7 @@ function drawTable() {
     renderChoices(add(dialog('Доступные действия'),'div','','choice-list'),choices);
   });
   if(active()) {
+    if(selected !== null) add(controls,'span','Нажмите на подсвеченную ячейку','control-hint');
     if(selected !== null || attacker) button(controls,'Сбросить выбор',() => { selected = attacker = null; drawTable(); markHand(); });
     button(controls,'Завершить ход',() => { selected = attacker = null; act('end'); });
   }
@@ -371,8 +486,9 @@ $('use-starter').onclick = () => {
   $('my-decks').value = '';
   updateDeckStatus();
 };
-$('bot-easy').onclick = () => startBotGame('easy');
-$('bot-tactical').onclick = () => startBotGame('tactical');
+for(const control of document.querySelectorAll('[data-bot-mode]'))
+  control.onclick=()=>startBotGame(control.dataset.botMode,Number(control.dataset.seats));
+for(const control of document.querySelectorAll('[data-book]')) control.onclick=openBook;
 populateMenu();
 if(session) act('state');
 setInterval(() => { if(session) act('state'); },1500);

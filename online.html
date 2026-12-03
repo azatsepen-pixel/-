@@ -27,34 +27,41 @@ dialog{color:var(--ink);background:#29231b;border:1px solid var(--gold);border-r
 .menu-actions{display:flex;flex-wrap:wrap;gap:6px;margin:.6rem 0}.menu-panel{margin-top:.65rem;padding:.7rem;background:var(--panel);border:1px solid var(--line);border-radius:6px}.menu-panel h2{margin-bottom:.35rem}.menu-panel label{display:inline-grid;gap:3px;margin:4px 8px 4px 0}.menu-panel select{max-width:100%}#entry-error{color:var(--error,#ffc0aa)}#entry{max-width:52rem}#intro{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#entry .menu-panel a{margin-right:.5rem}
 :root[data-theme=light]{color-scheme:light;--ink:#25271f;--gold:#674522;--line:#ac977a;--panel:#fff6e2;--accent:#367447;--error:#9b2830}
 :root[data-theme=light] body{background:#ede3ce}:root[data-theme=light] :is(button,input,select,dialog,.slot,.territory){background:#fbf1df;color:var(--ink)}:root[data-theme=light] .player-board{background:#e2d5bb}:root[data-theme=light] .player-board.current{border-color:#674522}:root[data-theme=light] .pile{background:#eee0ca;box-shadow:inset 0 0 0 3px #bca88b}:root[data-theme=light] #deck{background:repeating-linear-gradient(135deg,#eadbc2 0 3px,#e0cbaa 3px 7px)}:root[data-theme=light] #error{color:var(--error)}
+
+#intro,#entry{max-width:70rem}#intro h1{font-size:clamp(1.8rem,5vw,3rem)}#entry{background:transparent;border:0;margin-top:0;padding-top:0}.menu-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.menu-layout{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:12px}.menu-panel{padding:clamp(.6rem,2vw,1rem)}.menu-panel h2{font-size:1.35rem}.menu-panel label{margin:0 0 .65rem}.menu-panel label select,.menu-panel label input{min-width:0}.menu-decks{display:flex;flex-direction:column;align-items:stretch;gap:5px}.menu-decks label{display:grid}.menu-decks a{margin:.5rem 0}.mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mode{border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}.mode h3{font-size:1rem;color:var(--gold)}.mode p{font-size:.79rem;margin:.25rem 0 .45rem}.seat-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.seat-buttons button{min-height:40px;padding:3px}.online-mode{margin-top:8px}.online-mode .menu-actions{align-items:center}.book-button{display:inline-flex;align-items:center;justify-content:center;gap:.35em;color:var(--gold)}.book-button svg{width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:1.7}.book-search{position:sticky;top:0;background:var(--panel);padding:6px 0;z-index:1}.book-search input{width:100%}.book-results section{margin-top:12px}.book-results details{border-bottom:1px solid var(--line);padding:.45rem 0}.book-results p{margin:.45rem 0}.book-results small{color:var(--gold)}.effect-block{grid-column:1/-1;border-top:1px solid var(--line);padding-top:.6rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.effect-block ul{padding-inline-start:1.2rem;margin:.35rem 0}.effect-block li{margin-bottom:.25rem}.effect-good h3{color:#9ed48a}.effect-bad h3{color:#ffac9c}:root[data-theme=light] .effect-good h3{color:#316425}:root[data-theme=light] .effect-bad h3{color:#9b2830}
+@media(max-width:650px){.menu-layout{grid-template-columns:1fr}.menu-play{order:-1}.menu-top h2{font-size:1.25rem}.menu-panel label{max-width:100%}}
 </style>
 </head>
 <body>
-<header id="intro"><h1>Кровь и Корона</h1><button type="button" id="theme-toggle">Светлая тема</button></header>
+<header id="intro"><h1>Кровь и Корона</h1><div class="menu-actions"><button type="button" data-book class="book-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2.6-6-3-10-2v15c4-1 7-.6 10 2 3-2.6 6-3 10-2V4c-4-1-7-.6-10 2zM12 6v15"/></svg> Энциклопедия</button><button type="button" id="theme-toggle">Светлая тема</button></div></header>
 <section id="entry" aria-label="Главное меню">
-<h2>Главное меню</h2>
-<div class="menu-actions"><a href="index.html">Коллекция и редактор колод</a></div>
-<div class="menu-panel">
-<h2>Колоды</h2>
+<div class="menu-top"><h2>Главное меню</h2><a href="index.html">Коллекция и редактор колод</a></div>
+<div class="menu-layout">
+<section class="menu-panel menu-decks" aria-labelledby="menu-decks-title">
+<h2 id="menu-decks-title">Колоды</h2>
 <label>Мои колоды <select id="my-decks"></select></label>
 <label>Готовые колоды <select id="starter-decks"></select></label>
-<button id="use-starter">Выбрать готовую</button>
+<button id="use-starter">Выбрать готовую колоду</button>
 <p id="deck-status" aria-live="polite"></p>
-</div>
-<div class="menu-panel">
-<h2>Играть</h2>
-<label>Имя игрока <input id="name" autocomplete="nickname" maxlength="30"></label>
-<label>Игроков <select id="capacity"><option>2</option><option>3</option><option>4</option></select></label>
-<div class="menu-actions"><button id="create">Создать онлайн-комнату</button></div>
-<label>Код комнаты <input id="code" autocomplete="off"></label>
-<button id="join">Присоединиться</button>
-<div class="menu-actions"><button id="bot-easy">Тренировка с ботами</button><button id="bot-tactical">Тактика с ботами</button></div>
 <label id="menu-redania-choice" hidden>Сторона Редании <select id="menu-redania"><option value="">Выберите сторону</option><option value="royal">Рейнард III</option><option value="rebel">Рулен II</option></select></label>
+</section>
+<section class="menu-panel menu-play" aria-labelledby="play-title">
+<h2 id="play-title">Играть</h2>
+<label>Имя игрока <input id="name" autocomplete="nickname" maxlength="30"></label>
+<div class="mode-grid">
+<section class="mode"><h3>Тренировка</h3><p>Партия с тренировочными ботами.</p><div class="seat-buttons"><button type="button" data-bot-mode="easy" data-seats="2" aria-label="Тренировка, 2 игрока">2 игрока</button><button type="button" data-bot-mode="easy" data-seats="3" aria-label="Тренировка, 3 игрока">3 игрока</button><button type="button" data-bot-mode="easy" data-seats="4" aria-label="Тренировка, 4 игрока">4 игрока</button></div></section>
+<section class="mode"><h3>Тактика</h3><p>Боты выбирают ходы по тактической оценке.</p><div class="seat-buttons"><button type="button" data-bot-mode="tactical" data-seats="2" aria-label="Тактика, 2 игрока">2 игрока</button><button type="button" data-bot-mode="tactical" data-seats="3" aria-label="Тактика, 3 игрока">3 игрока</button><button type="button" data-bot-mode="tactical" data-seats="4" aria-label="Тактика, 4 игрока">4 игрока</button></div></section>
+</div>
+<section class="mode online-mode"><h3>Онлайн-комната</h3>
+<div class="menu-actions"><label>Игроков <select id="capacity"><option>2</option><option>3</option><option>4</option></select></label><button id="create">Создать комнату</button></div>
+<div class="menu-actions"><label>Код комнаты <input id="code" autocomplete="off"></label><button id="join">Присоединиться</button></div>
+</section>
+</section>
 </div>
 <p id="entry-error" role="alert"></p>
 </section>
 <main id="room" hidden>
-<header id="room-head"><h2 id="title"></h2><span id="phase"></span><button id="leave">Выйти</button><p id="error" role="alert"></p></header>
+<header id="room-head"><h2 id="title"></h2><span id="phase"></span><button data-book class="book-button" aria-label="Энциклопедия"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2.6-6-3-10-2v15c4-1 7-.6 10 2 3-2.6 6-3 10-2V4c-4-1-7-.6-10 2zM12 6v15"/></svg></button><button id="leave">Выйти</button><p id="error" role="alert"></p></header>
 <div id="lobby"><div id="players"></div><label id="redania-choice" hidden>Сторона Редании <select id="redania-side"><option value="">Выберите сторону</option><option value="royal">Рейнард III</option><option value="rebel">Рулен II</option></select></label><button id="ready">Подтвердить сохранённую колоду</button><button id="start">Начать раздачу</button></div>
 <div id="table"></div>
 <div id="card-bar"><button id="discard" class="pile" hidden></button><div id="hand" aria-label="Карты в руке"></div><button id="deck" class="pile" hidden></button></div>
