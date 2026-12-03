@@ -1,0 +1,62 @@
+/* Shared finish for the menu, table and collection. */
+:root{
+ --skin-base:#171019;--skin-text:#f4e9dd;--skin-gold:#efc993;
+ --skin-edge:#79566a;--skin-panel:#261d28;--skin-raised:#3a2938;
+ --skin-depth:#110e17;--skin-accent:#773a54;--skin-accent-text:#fff1e4;
+ --skin-overlay:rgba(19,13,23,.58);--skin-thread:#ecc18d22;
+}
+:root[data-theme=light]{
+ --skin-base:#e9d6b7;--skin-text:#2d251e;--skin-gold:#5f3c26;
+ --skin-edge:#aa8260;--skin-panel:#fff1d9;--skin-raised:#f4dfc1;
+ --skin-depth:#e5cbaa;--skin-accent:#7b3c43;--skin-accent-text:#fff3dd;
+ --skin-overlay:rgba(241,220,181,.67);--skin-thread:#74482b30;
+}
+html body{
+ color:var(--skin-text);background:var(--skin-base);
+ background-image:linear-gradient(var(--skin-overlay),var(--skin-base)),url("citadel-backdrop.jpg");
+ background-position:center top;background-size:cover;background-attachment:fixed;
+ min-height:100dvh;
+}
+html body :is(h1,h2,h3,a){color:var(--skin-gold)}
+:is(#intro,body>header) h1{font-family:Georgia,serif;letter-spacing:.015em}
+body>header:not(#intro),#intro{border-color:var(--skin-edge)}
+#intro{padding-bottom:.7rem;border-bottom:1px solid var(--skin-edge)}
+#intro h1::before{content:"♛";color:var(--skin-gold);margin-right:.28em}
+html body :is(.menu-panel,.mode,dialog,body>main:not(#room) section,body>main:not(#room) aside){
+ border-color:var(--skin-edge);
+ background:linear-gradient(145deg,var(--skin-raised),var(--skin-panel) 55%);
+}
+.menu-panel{
+ position:relative;box-shadow:0 10px 32px #120a1a42,inset 0 0 0 3px var(--skin-depth);
+}
+.menu-panel>h2{border-bottom:1px solid var(--skin-edge);padding:.2em 0 .45em}
+.menu-panel>h2::before{content:"◆";font-size:.55em;vertical-align:middle;margin-right:.65em}
+.menu-top{padding:.35rem 0}
+.mode{box-shadow:inset 0 1px var(--skin-thread)}
+html body :is(.menu-panel button,#intro button,#room-head button,.controls button){
+ color:var(--skin-text);border-color:var(--skin-edge);
+ background:linear-gradient(var(--skin-raised),var(--skin-panel));
+}
+html body :is(.seat-buttons button,#create){
+ color:var(--skin-accent-text);background:linear-gradient(155deg,var(--skin-accent),#552c43);
+ font-weight:650;
+}
+html body :is(.menu-panel button,#intro button,#room-head button,.controls button):hover{
+ border-color:var(--skin-gold);box-shadow:inset 0 0 0 1px var(--skin-gold);
+}
+html body .player-board{
+ background:
+  repeating-linear-gradient(45deg,transparent 0 7px,var(--skin-thread) 7px 8px,transparent 8px 15px),
+  radial-gradient(ellipse at 50% 0%,var(--skin-raised),var(--skin-depth));
+ border-color:var(--skin-edge);box-shadow:inset 0 0 0 2px var(--skin-panel);
+}
+html body .player-board.current{border-color:var(--skin-gold)}
+html body :is(.slot,.territory):not(.legal){border-color:var(--skin-edge)}
+html body :is(.slot,.territory):not(.occupied){background:var(--skin-depth)}
+html body #room-head{border-bottom:1px solid var(--skin-edge)}
+html body .pile{border-color:var(--skin-edge)}
+html body #deck{
+ background:repeating-linear-gradient(45deg,var(--skin-panel) 0 5px,var(--skin-raised) 5px 9px);
+}
+html body .book-search{background:var(--skin-panel)}
+html body .book-results details{border-color:var(--skin-edge)}
