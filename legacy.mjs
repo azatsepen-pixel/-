@@ -56,8 +56,16 @@ export function legacySpellChoices(r,p,c,map) {
     default:return [];
   }
 }
+const temporaryStatus=['poison','burn','disease','frozen','immobilized','prison','suppressed','seal','hypnosis'];
+const isTemporary=b=>b.expires||b.ownStart||b.targetEndTurn||b.endThisTurn;
+export const hasTemporaryPenalty=u=>temporaryStatus.some(key=>u[key])||
+  (u.blessings??[]).some(b=>isTemporary(b)&&(b.atk<0||b.def<0));
 export const clearTemporary=u=>{
-  for(const key of ['poison','burn','disease','frozen','immobilized','prison','suppressed','seal','hypnosis'])delete u[key];
+  for(const key of temporaryStatus)delete u[key];
+  for(const b of u.blessings??[]){
+    if(!isTemporary(b))continue;
+    if(b.atk<0)delete b.atk;if(b.def<0)delete b.def;
+  }
 };
 function stripMagic(u){
   u.blessings=(u.blessings??[]).filter(b=>!b.id?.startsWith('М-')||!(b.expires||b.ownStart||b.endThisTurn));

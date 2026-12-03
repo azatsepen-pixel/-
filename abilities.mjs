@@ -80,10 +80,17 @@ export function survivalOptions(g,u,map){
   const result=[];
   if(rank(ability(u,map),'Возвращение')&&!u.returned)result.push('return');
   if(isAliteliServant(u.id)&&g.relics?.some(z=>z.id==='Р-054')&&g.thirteenRound!==g.round)result.push('staff');
+  if(!u.rescueDeclined)for(const row of ['front','back'])for(const [slot,ally] of g[row].entries()){
+    if(ally&&ally!==u&&ally.hp>0&&!ally.rescueUsed&&/Спасение/.test(ability(ally,map))&&
+       !ally.prison&&!ally.suppressed&&ally.seal?.mode!=='silence')result.push('rescue:'+row+':'+slot);
+  }
+  if(result.length&&result.every(mode=>mode.startsWith('rescue:')))result.push('decline');
   return result;
 }
 export function resolveSurvival(g,u,mode,map){
   delete u.survivalPending;
+  if(mode==='decline'){u.rescueDeclined=true;return;}
+  if(mode.startsWith('rescue:')){const [,row,slot]=mode.split(':');g[row][+slot].rescueUsed=true;u.hp=1;return;}
   if(mode==='staff'){g.thirteenRound=g.round;u.hp=1;}
   else{u.returned=true;u.hp=Math.min(u.maxHp,rank(ability(u,map),'Возвращение'));}
 }

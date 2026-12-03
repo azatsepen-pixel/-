@@ -130,7 +130,16 @@ function attack(r,p,b,map){
  const verdict=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?verdictBonus(g,Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0))):0;
  const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;if(verdict)recordFace(g,'verdicts');
  if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-Math.max(rank(a,'Оберег'),objectWard(g,u,map))));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
-  if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){u.hp-=Math.max(0,((n)=>n&&n+2*Number(activeFace(enemy,'punisher')))(Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0)))-rank(a,'Оберег'));if(u.hp>0&&!survivalOptions(enemy,v,map).length)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);if(v.hp<=0&&!enemy[b.targetRow].includes(v))micentiusKill(g,u,r.round);if(v.hp<=0&&!enemy[b.targetRow].includes(v)&&g[b.row][b.slot]===u&&u.equipment?.includes('М-047')&&!g.eirwenUsed){g.eirwenOffer=true;g.eirwenUsed=true;}}
+  if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){
+    const revenge=Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(blessing=>blessing.revenge||0));
+    const damage=revenge?Math.max(0,revenge+2*Number(activeFace(enemy,'punisher'))-rank(a,'Оберег')):0;
+    const saves=survivalOptions(enemy,v,map);
+    if(!saves.length)resolveAttackKill(g,u,damage,map);
+    else if(saves.includes('decline'))v.deferredAttack={seat:r.players.indexOf(p),row:b.row,slot:b.slot,id:u.id,damage};
+  }
+  sweep(enemy,map);sweep(g,map);
+  if(v.hp<=0&&!enemy[b.targetRow].includes(v))afterAttackKill(g,u,b.row,b.slot,r.round);
+ }
  else hitRuler(r,p,b.target,damage,map);
  r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
  if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
@@ -215,14 +224,41 @@ const hasSurvivalChoice=r=>r.players.some(p=>[...p.game.front,...p.game.back].so
 function survivalChoices(p,map){
  const g=p.game;
  return ['front','back'].flatMap(row=>g[row].flatMap((u,slot)=>u?.survivalPending?survivalOptions(g,u,map).map(mode=>({
-   kind:'survival',row,slot,mode,label:map.get(u.id).name+' · '+(mode==='staff'?'Посох Тринадцати':'Возвращение'),
+   kind:'survival',row,slot,mode,label:map.get(u.id).name+' · '+survivalLabel(g,mode,map),
  })):[]));
+}
+function survivalLabel(g,mode,map){
+  if(mode==='staff')return 'Посох Тринадцати';
+  if(mode==='decline')return 'Не использовать Спасение';
+  if(mode.startsWith('rescue:')){const [,row,slot]=mode.split(':');return 'Спасение · '+map.get(g[row][+slot].id).name;}
+  return 'Возвращение';
+}
+function resolveAttackKill(g,source,damage,map){
+ source.hp-=damage;
+ if(source.hp>0)onKill(g,source,map);
+}
+function afterAttackKill(g,source,row,slot,round){
+ micentiusKill(g,source,round);
+ if(g[row][slot]===source&&source.equipment?.includes('М-047')&&!g.eirwenUsed){
+  g.eirwenOffer=true;g.eirwenUsed=true;
+ }
 }
 function resolveSurvivalChoice(r,p,b,map){
  if(b.action!=='extra'||!survivalChoices(p,map).some(c=>['kind','row','slot','mode'].every(k=>c[k]===b[k])))fail('Недопустимый выбор спасения');
  const g=p.game;
- resolveSurvival(g,g[b.row][b.slot],b.mode,map);
+ const victim=g[b.row][b.slot],credit=victim.deferredAttack;
+ delete victim.deferredAttack;
+ resolveSurvival(g,victim,b.mode,map);
  sweep(g,map);
+ if(b.mode==='decline'&&credit&&g[b.row][b.slot]!==victim){
+  const winner=r.players[credit.seat].game,source=winner[credit.row][credit.slot];
+  if(source?.id===credit.id){
+   resolveAttackKill(winner,source,credit.damage??0,map);
+   sweep(winner,map);
+   afterAttackKill(winner,source,credit.row,credit.slot,r.round);
+  }
+  emperorKill(winner);recordFace(winner,'kills');
+ }
  if(hasSurvivalChoice(r))return;
  r.phase=r.survivalResume;
  delete r.survivalResume;

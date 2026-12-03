@@ -81,6 +81,7 @@ export function objectStats(g, u, row, round, map) {
   if (has('З-053') && map.get(u.id)?.rarity >= 4) { atk++; def++; }
   if (has('С-048') && ['T-10','T-14','T-16'].includes(u.id)) atk++;
   if (creatures.has(u.id) && has('С-035')) atk++;
+  if(g.scriptureReward&&isMorgulServant(u.id)){atk+=2;def+=2;}
   if (isMorgulServant(u.id)) { atk+=has('З-054')?2:Number(has('С-036')); def+=Number(has('С-036')||has('З-054')); }
   if(g.round<(g.descentUntil??0)&&isMorgulServant(u.id)){atk++;def++;}
   if(isMorgulServant(u.id)){if(activeFace(g,'conqueror'))atk+=2;if(activeFace(g,'unyielding'))def+=2;}
@@ -100,12 +101,18 @@ export function objectStats(g, u, row, round, map) {
 
 export const purchaseCost = g => ({gold: Math.max(1, g.territories + 1 - Number(hasObject(g,'З-006')) - Number(g.ruler==='П-004')), influence: Math.max(1,g.territories+1-Number(g.ruler==='П-004'))});
 export const eventCost = (g, c) => Math.max(1, Number(c.stats) - Number(!g.eventPlayed && hasObject(g,'С-044')));
+export function artifactCost(g,c) {
+  const price=Number(c.stats.split('/')[0]);
+  if((g.maharitUntil??0)>g.round&&['М-016','М-033','М-048'].includes(c.id))return Math.max(1,price-2);
+  return price;
+}
+
 export function gearCost(g, c) {
-  const price = Number(c.stats.split('/')[0])-2*Number((g.maharitUntil??0)>g.round&&['М-016','М-033','М-048'].includes(c.id));
+  const price=artifactCost(g,c);
   const thrall = !g.thrallPlayed && /Наследие Тралла|Берсерка/.test(c.name+' '+c.ability) && hasObject(g,'З-049');
   if (g.gearPlayed) return Math.max(1,price-2*Number(thrall));
   return Math.max(1, price - Number(hasObject(g,'С-030') || hasObject(g,'Ч-003')) -
-    Number(hasObject(g,'С-054')) - 2 * Number(hasObject(g,'С-059')) - 2 * Number(units(g).some(u=>u.id==='М-060')) - 2*Number(thrall));
+    Number(hasObject(g,'С-054')) - 2 * Number(hasObject(g,'С-059')) - 2 * Number(units(g).some(u=>u.id==='М-060')) - Number(units(g).some(u=>u.id==='М-021')) - 2*Number(thrall));
 }
 export const objectSpellDiscount = (g,c) => {
   const general=g.spellPlayed?0:Math.max(hasObject(g,'З-052')?2:0,hasObject(g,'С-060')?1:0);
