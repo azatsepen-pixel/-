@@ -1,118 +1,81 @@
-import { randomUUID } from 'node:crypto';
+import {protectedPair} from './identity.mjs';
+import {resourceLimit} from './objects.mjs';
 
-const types = {
-  peace: { name: 'Пакт о ненападении', cost: 1, rounds: 2 },
-  trade: { name: 'Торговое соглашение', cost: 2, rounds: 3, exchange: ['gold', 'influence'] },
-  alliance: { name: 'Военный союз', cost: 3, rounds: 3 },
-  magic: { name: 'Магическое соглашение', cost: 2, rounds: 2, exchange: ['mana', 'faith'] }
+const settings={
+ 'Д-001':{cost:1,duration:2},'Д-002':{cost:2,duration:3,trade:['gold','influence']},
+ 'Д-003':{cost:3,duration:3},'Д-004':{cost:2,duration:2,trade:['mana','faith']},
 };
-
-const living = room => room.players.flatMap((player, index) => player.game?.hp > 0 ? [index] : []);
-const pairKey = (a, b) => a < b ? `${a}:${b}` : `${b}:${a}`;
-const hasPact = (room, a, b) => (room.pacts || []).some(pact =>
-  pact.expires > room.round && pairKey(pact.a, pact.b) === pairKey(a, b));
-
-export function endPact(room, index) {
-  const [pact] = room.pacts.splice(index, 1);
-  for(const player of room.players)for(const unit of [...(player.game.front||[]),...(player.game.back||[])].filter(Boolean))
-    unit.blessings=(unit.blessings||[]).filter(mark=>mark.pact!==pact);
-  (room.pactCooldown ??= {})[pairKey(pact.a, pact.b)] = room.round + (room.round >= pact.expires ? 1 : 2);
-  return pact;
-}
-
-export function reconcilePacts(room, newRound = false) {
-  if (!room.pacts?.length) return;
-  const active = living(room);
-  for (let i = room.pacts.length - 1; i >= 0; i--) {
-    const pact = room.pacts[i];
-    if (room.round >= pact.expires || active.length < 3 ||
-        !active.includes(pact.a) || !active.includes(pact.b) ||
-        (pact.enemy !== undefined && !active.includes(pact.enemy))) {
-      endPact(room, i);
-      continue;
-    }
-    const exchange = types[pact.type]?.exchange;
-    if (!newRound || !exchange || room.round <= pact.signed) continue;
-    const [give, receive] = exchange;
-    const a = room.players[pact.a].game;
-    const b = room.players[pact.b].game;
-    if (a[give] > 0 && b[receive] > 0 && a[receive] < 10 && b[give] < 10) {
-      a[give]--; b[give]++; b[receive]--; a[receive]++;
-    }
+const pairKey=(a,b)=>Math.min(a,b)+':'+Math.max(a,b);
+const livingPlayers=r=>r.players.filter(p=>p.game.hp>0).length;
+export function diplomacyChoices(r,p,map){
+ if(livingPlayers(r)<3)return [];
+ const a=r.players.indexOf(p),results=[];
+ for(const [target,partner] of r.players.entries()){
+  if(target===a||partner.game.hp<=0||protectedPair(r,a,target)||r.round<(r.pactCooldowns?.[pairKey(a,target)]??0))continue;
+  for(const [id,{cost,trade}] of Object.entries(settings)){
+   if(p.game.influence<cost||partner.game.influence<cost)continue;
+   const title=map.get(id).name+' · '+partner.name;
+   if(id==='Д-003'){
+    for(const [common,enemy] of r.players.entries())if(common!==a&&common!==target&&enemy.game.hp>0&&
+       !protectedPair(r,a,common)&&!protectedPair(r,target,common))
+     results.push({kind:'diplomacy',mode:id,target,targetSlot:common,label:title+' против '+enemy.name});
+   }else if(trade){
+    for(const forward of [true,false])results.push({kind:'diplomacy',mode:id,target,targetSlot:Number(forward),
+     label:title+' · первый ресурс передаёт '+(forward?p.name:partner.name)});
+   }else results.push({kind:'diplomacy',mode:id,target,label:title});
   }
+ }
+ return results;
 }
-
-export function diplomacyOptions(room, player) {
-  if (room.phase !== 'battle') return [];
-  const active = living(room);
-  const a = room.players.indexOf(player);
-  if (active.length < 3 || !active.includes(a)) return [];
-  const choices = (room.pactOffers || []).filter(offer => offer.b === a && offer.a === room.turn)
-    .flatMap(offer => [
-      { kind: 'accept', id: offer.id, label: 'Принять: ' + offer.label },
-      { kind: 'decline', id: offer.id, label: 'Отклонить: ' + offer.label }
-    ]);
-  if (room.turn !== a) return choices;
-  for (const b of active) {
-    if (b === a || hasPact(room, a, b) ||
-        room.round < (room.pactCooldown?.[pairKey(a, b)] || 0) ||
-        room.pactOffers?.some(offer => offer.a === a && offer.b === b)) continue;
-    for (const [type, {name, cost, exchange}] of Object.entries(types)) {
-      if (room.players[a].game.influence < cost || room.players[b].game.influence < cost) continue;
-      const target = room.players[b].name;
-      const label = `${name} с ${target} (${cost} влияния с каждого)`;
-      if (type === 'alliance') {
-        for (const enemy of active) {
-          if (enemy === a || enemy === b || hasPact(room, a, enemy) ||
-              hasPact(room, b, enemy)) continue;
-          choices.push({kind: 'offer', type, b, enemy, label: label + ' против ' + room.players[enemy].name});
-        }
-      } else if (exchange) {
-        const resource = type === 'trade' ? 'золото' : 'ману';
-        choices.push({kind: 'offer', type, b, label: label + ' · вы отдаёте ' + resource});
-        choices.push({kind: 'offer', type, b, reverse: true, label: label + ' · партнёр отдаёт ' + resource});
-      } else {
-        choices.push({kind: 'offer', type, b, label});
-      }
-    }
-  }
-  return choices;
+export function proposePact(r,p,b){
+ r.eventDecision={kind:'pact',target:b.target,id:b.mode,option:b.targetSlot};
+ r.phase='eventDecision';
 }
-
-export function diplomacyAction(room, player, body) {
-  const choice = diplomacyOptions(room, player).find(option =>
-    ['kind', 'id', 'type', 'b', 'enemy', 'reverse'].every(key => option[key] === body[key]));
-  if (!choice) throw Error('Действие с договором недоступно');
-  const offers = room.pactOffers ??= [];
-  if (choice.kind === 'offer') {
-    offers.push({...choice, a: room.turn, id: randomUUID()});
-    return;
-  }
-  const index = offers.findIndex(offer => offer.id === choice.id);
-  if (choice.kind === 'decline') {
-    offers.splice(index, 1);
-    return;
-  }
-  const { a, b, type, enemy, reverse } = offers[index];
-  const { cost, rounds, name } = types[type];
-  const active = living(room);
-  if (!active.includes(a) || !active.includes(b) || hasPact(room, a, b) ||
-      room.players[a].game.influence < cost ||
-      room.players[b].game.influence < cost ||
-      (enemy !== undefined && (!active.includes(enemy) || hasPact(room, a, enemy) ||
-        hasPact(room, b, enemy)))) throw Error('Условия договора изменились');
-  room.players[a].game.influence -= cost;
-  room.players[b].game.influence -= cost;
-  (room.pacts ??= []).push({
-    a: reverse ? b : a, b: reverse ? a : b, type, enemy,
-    signed: room.round, expires: room.round + rounds + 1
-  });
-  offers.splice(index, 1);
-  room.log.push(`${name}: ${room.players[a].name} и ${room.players[b].name}`);
+export function resolvePact(r,b){
+ const proposal=r.eventDecision;
+ if(b.mode==='accept'){
+  const {cost,duration}=settings[proposal.id];
+  const a=r.turn,t=proposal.target;
+  const g=r.players[a].game,h=r.players[t].game;
+  if(livingPlayers(r)<3||g.hp<=0||h.hp<=0||protectedPair(r,a,t)||r.round<(r.pactCooldowns?.[pairKey(a,t)]??0))throw Error('Сейчас нельзя заключить пакт');
+  if(g.influence<cost||h.influence<cost)throw Error('Недостаточно влияния');
+  g.influence-=cost;h.influence-=cost;
+  (r.pacts??=[]).push({id:proposal.id,a,b:t,expires:r.round+duration+1,
+   firstRound:r.round+1,option:proposal.option});
+ }
+ delete r.eventDecision;r.phase='battle';
 }
-
-export function allianceBonus(room, attacker, defender) {
-  return (room.pacts || []).some(pact => pact.type === 'alliance' &&
-    pact.expires > room.round && pact.enemy === defender &&
-    (pact.a === attacker || pact.b === attacker)) ? 1 : 0;
+export function tradeRound(r){
+ for(const pact of r.pacts??[]){
+  const trade=settings[pact.id]?.trade;
+  if(!trade||r.round<pact.firstRound||r.round>=pact.expires)continue;
+  const [first,second]=trade;
+  const a=r.players[pact.option?pact.a:pact.b].game,b=r.players[pact.option?pact.b:pact.a].game;
+  if(a.hp<=0||b.hp<=0||a[first]<1||b[second]<1||b[first]>=resourceLimit(b,first)||a[second]>=resourceLimit(a,second))continue;
+  a[first]--;b[first]++;b[second]--;a[second]++;
+ }
+}
+export function pactBonus(r,player,target){
+ return Number((r.pacts??[]).some(z=>z.id==='Д-003'&&z.option===target&&z.expires>r.round&&[z.a,z.b].includes(player)&&r.players[z.option].game.hp>0));
+}
+function recordTermination(r,pact,expired){
+ const key=pairKey(pact.a,pact.b),until=expired?r.round+1:r.round+2;
+ const cooldowns=r.pactCooldowns??={};
+ cooldowns[key]=Math.max(cooldowns[key]??0,until);
+}
+export function endPact(r,index){
+ const [pact]=r.pacts.splice(index,1);
+ recordTermination(r,pact,false);
+ return pact;
+}
+export function cleanPacts(r){
+ if(!r.pacts)return;
+ const enough=livingPlayers(r)>=3;
+ r.pacts=r.pacts.filter(pact=>{
+  const expired=pact.expires<=r.round;
+  const active=enough&&!expired&&r.players[pact.a].game.hp>0&&r.players[pact.b].game.hp>0&&
+    (pact.id!=='Д-003'||r.players[pact.option].game.hp>0);
+  if(!active)recordTermination(r,pact,expired);
+  return active;
+ });
 }

@@ -1,145 +1,232 @@
-import {takeHandCard} from './hand.mjs';
-import {allianceBonus,reconcilePacts} from './diplomacy.mjs';
-import {conclave,elderBlood,isMonster,morgulServant,updateCryptBonuses,protectedPair,sinCount,sins} from './identity.mjs';
+import {absorbHostileSpell,hitRuler,sacrificeChoices,resolveSacrifice} from './passive-reactions.mjs';
+import {syncThrall,sinTier,thrallLevel} from './passive-groups.mjs';
+import {isSin} from './ruler-extras.mjs';
+import {royalRedania} from './objects.mjs';
+import {beginNamedPlacement} from './named-placement.mjs';
+import {tradeRound,pactBonus,cleanPacts} from './diplomacy.mjs';
+import {descentChoices,activateDescent} from './descent.mjs';
+import {eventDecisionChoices,resolveEventDecision,damageDragon,dragonRoundEnd} from './greater-events.mjs';
+import {emperorKill} from './ruler-extras.mjs';
+import {clearTemporary} from './legacy.mjs';
+import {removeHandCard,settleForeignDiscards} from './card-state.mjs';
+import { sealed, payManaCards, hypnosisChoices } from './legacy.mjs';
+import { activeFace, recordFace, faithPrice } from './morgul.mjs';
+import { chambers, defender, destroyObject, hasObject, objectWard, preventDefeat, unitPlaced, unitPrice, vote, syncElderHealth, verdictBonus, objectChoices, resolveStartObject, boostedHeal, resourceLimit, micentiusKill } from './objects.mjs';
+import { protectedPair } from './identity.mjs';
 import {summon} from './tokens.mjs';
-import {extra,extraChoices,extraStart,extraEnd,expire,backOnly,rulerChoices,magicLink} from './extra.mjs';
-import {attackDragon,dragonRoundEnd,eventChoices,playEvent} from './events.mjs';
-import {ability,stats,startEffects,endEffects,sweep,onHit,onKill,heal,hurt,manaCap,spendMagic} from './abilities.mjs';
+import {extra,extraChoices,validateExtra,consumeCounteredSpell,prepareStart,extraStartChoices,resolveExtraStart,extraEnd,expire,backOnly,rulerChoices,magicLink,alinaForesightChoices,useAlina} from './extra.mjs';
+import {eventChoices,playEvent} from './events.mjs';
+import {ability,rank,stats,readyUnits,wardValue,unitStartChoices,unitEndChoices,resolveUnitEffect,survivalOptions,resolveSurvival,sweep,onHit,onKill,hurt} from './abilities.mjs';
 const resources=['gold','faith','mana','influence'];
 const fail=m=>{throw Error(m)};
-export function initTable(r,map){for(const p of r.players){Object.assign(p.game,{hp:30,front:Array(4).fill(null),back:Array(4).fill(null),discard:[],territories:p.ruler==='П-002'?2:1,played:0,buildings:Array(5).fill(null),votes:0,ruler:p.ruler,side:p.side});}r.log=[];r.turn=0;r.round=1;r.phase='income';}
+export function initTable(r,map){for(const p of r.players){Object.assign(p.game,{hp:30,front:Array(4).fill(null),back:Array(4).fill(null),discard:[],territories:p.ruler==='П-002'?2:1,played:0,buildings:Array(5).fill(null),votes:0,ruler:p.ruler,redaniaSide:p.ruler==='П-003'?(p.redaniaSide??'royal'):undefined});}for(const [seat,p] of r.players.entries()){p.game.round=1;p.game.seat=seat;}r.log=[];r.turn=0;r.round=1;r.phase='income';}
 export function tableAction(r,p,b,map){
- if(r.mountainContest)fail('Сначала завершите состязание в Махакаме');
- const tracked=r.players.filter(player=>player.ruler==='П-008');
- if(!tracked.length){const result=applyTableAction(r,p,b,map);updateCryptBonuses(r);return result;}
- const units=game=>[...game.front,...game.back].filter(Boolean);
- const before=r.players.map(player=>({player,hp:player.game.hp,units:units(player.game)}));
- const played=p.game.played;
- const card=p.game.hand[b.index];
- const result=applyTableAction(r,p,b,map);
- updateCryptBonuses(r);
- const remaining=new Set(r.players.flatMap(player=>units(player.game)));
- for(const {player,hp,units:oldUnits} of before){
-  const g=player.game;
-  if(player.ruler!=='П-008')continue;
-  const progress=g.morgulProgress??={};
-  progress.hpLost=(progress.hpLost||0)+Math.max(0,hp-g.hp);
-  progress.servantsLost=(progress.servantsLost||0)+oldUnits.filter(unit=>unit.hp<=0&&!remaining.has(unit)&&morgulServant(unit.id)).length;
-  if(player!==p)continue;
-  if(p.game.played>played&&/^[РМ]-/.test(card||''))progress.cards=(progress.cards||0)+1;
-  if(['preach','permanentPreach'].includes(b.kind)||(['morgulUse','descent'].includes(b.kind)&&b.mode==='ruler'))
-   progress.conversions=(progress.conversions||0)+1;
-  if(['attack','extra','event','spell'].includes(b.action))
-   progress.kills=(progress.kills||0)+before.filter(entry=>entry.player!==p)
-    .flatMap(entry=>entry.units).filter(unit=>unit.hp<=0&&!remaining.has(unit)).length;
+  if(r.phase==='sacrifice')resolveSacrifice(r,p,b,map);else if(r.phase==='survival')resolveSurvivalChoice(r,p,b,map);else processTableAction(r,p,b,map);
+  if(r.phase!=='survival'&&hasSurvivalChoice(r)){r.survivalResume=r.phase;r.phase='survival';}
+  for(const {game} of r.players)syncThrall(game);
+  settleForeignDiscards(r);
+  cleanPacts(r);
+  for(const {game} of r.players){
+    if(resourceLimit(game,'mana')===10){game.mana=Math.min(10,game.mana);delete game.sphereCharges;}
+  }
+}
+function processTableAction(r,p,b,map){
+  const card=['play','extra','spell'].includes(b.action)?p.game.hand?.[b.index]:undefined;
+  const groups=r.players.map(x=>[...x.game.front,...x.game.back].filter(Boolean));
+  const health=r.players.map(x=>x.game.hp);
+  if(r.phase==='eventDecision'){resolveEventDecision(r,p,b,map,playEvent,extra);return;}
+  if(r.phase==='reaction'){resolveReaction(r,p,b,map);return;}
+  if(r.phase==='battle'&&r.players[r.turn]===p&&b.action==='extra'&&b.kind==='allySpell'){validateExtra(r,p,b,map);r.eventDecision={kind:'castConsent',target:b.target,action:{...b}};r.phase='eventDecision';return;}
+  if(maybeMagicReaction(r,p,b,map))return;
+  applyTableAction(r,p,b,map);
+  if(card&&['М','Р'].includes(card[0])){
+    recordFace(p.game,'cards');
+    if(card[0]==='Р')p.game.firstFaithCard=true;
+  }
+  for(const [i,x] of r.players.entries()){
+    recordFace(x.game,'healthLost',health[i]-x.game.hp);
+    if(x!==p){const kills=groups[i].filter(u=>u.hp<=0&&!x.game.front.includes(u)&&!x.game.back.includes(u)).length;if(kills){recordFace(p.game,'kills',kills);emperorKill(p.game);}}
+  }
+  if(r.phase==='battle'&&r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
+  for(const x of r.players)for(const u of [...x.game.front,...x.game.back])if(u?.blessings)u.blessings=u.blessings.filter(b=>!b.pactKey||r.pacts?.some(z=>z.allianceKey===b.pactKey&&z.expires>r.round));
+  syncElderHealth(r);
+}
+function applyTableAction(r,p,b,map){let g=p.game;if(r.players[r.turn]!==p)fail('Не ваш ход');if(b.action==='income'){if(r.phase!=='income'||!resources.includes(b.resource))fail('Выберите ресурс');for(const k of resources)g[k]=Math.min(resourceLimit(g,k),g[k]+1+(k===b.resource?2:0));g.played=0;g.bought=false;delete g.healingUsed;delete g.eirwenUsed;delete g.firstFaithCard;if(g.morgul)g.morgul.switched=false;prepareStart(r,p,map);readyUnits(g,map);g.turnEffects=[...unitStartChoices(g,map),...extraStartChoices(p,map)];if(g.descentUses>0&&r.round<g.descentUntil)g.turnEffects.push({kind:'startDescent',label:'Выбрать лик Нисхождения'});if(g.deck.length>1)for(const row of ['front','back'])for(const [slot,u] of g[row].entries()){
+   if(!u||u.judgeBy!==undefined||u.morgulJudged)continue;
+   for(const id of [u.id,...(u.equipment??[])]){
+     const level=rank(id===u.id?ability(u,map):map.get(id).ability,'Предвидение');
+     if(level)g.turnEffects.push({kind:'startAlina',row,slot,mode:String(level),label:'Предвидение · '+map.get(id).name});
+   }
+ }r.phase='startEffects';continueTurn(r,p,map);return;}
+ if(r.phase==='startEffects'||r.phase==='endEffects'){
+   const choices=r.phase==='endEffects'?g.turnEffects:startChoices(r,p,map);
+   const selected=choices.find(x=>['kind','row','slot','mode','targetRow','targetSlot'].every(key=>x[key]===b[key]));
+   if(b.action!=='extra'||!selected)fail('Выберите эффект хода');
+   resolveTurnChoice(r,p,selected,map);
+   continueTurn(r,p,map);
+   return;
  }
- return result;
+ if(r.phase!=='battle')fail('Сначала выберите доход');
+ if(g.namedPlacement&&!g.hypnosisPlacement&&(b.action!=='extra'||b.kind!=='namedPlacement'))fail('Завершите действие размещения');
+ if(g.descentPending&&(b.action!=='extra'||b.kind!=='descentFace'))fail('Выберите лик Нисхождения');
+ if(g.hypnosisPlacement&&(b.action!=='extra'||b.kind!=='legacyHypnosis'))fail('Выберите цель Гипноза');
+ if(g.alinaPlacement&&(b.action!=='extra'||b.kind!=='alinaIllusions'))fail('Завершите Совершенную иллюзию');
+ if(b.action==='extra'){extra(r,p,b,map);return;}if(b.action==='event'){playEvent(r,p,b,map);return;}if(b.action==='ruler'){const o=rulerOption(r,p);if(!o.enabled)fail(o.reason);g.rulerUsed=true;g.hp=Math.min(30,g.hp+6);for(const u of [...g.front,...g.back].filter(Boolean)){boostedHeal(g,u,6);clearTemporary(u);}r.log.push(p.name+': Алители — исцеление и очищение');return;}if(b.action==='spell'){extra(r,p,{...b,kind:'magic'},map);return;}if(b.action==='attack'){attack(r,p,b,map);return;}if(b.action==='end'){for(const row of ['front','back'])for(const [slot,u] of g[row].entries())if(u&&!u.used&&thrallLevel(u)>=4&&options(r,p,map).attacks[row+':'+slot]?.length)fail('Носитель Наследия Тралла должен атаковать');g.turnEffects=unitEndChoices(g,map);r.phase='endEffects';continueTurn(r,p,map);return;}if(b.action==='play'){let i=b.index,j=b.slot,row=b.row;if(!Number.isInteger(i)||!Number.isInteger(j)||j<0||j>3||!['front','back'].includes(row)||!g.hand[i]||g[row][j]||g.played>=3)fail('Недопустимое размещение');let c=map.get(g.hand[i]);let m=c.stats.match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)$/);if(!['Ю','Р','М'].includes(c.id[0])||!m)fail('Пока доступны только обычные юниты с числовой стоимостью');if(row==='back'&&!backOnly(c))fail('Для теста задний ряд доступен только при явном указании');if(row==='front'&&backOnly(c))fail('Для теста эта карта размещается в заднем ряду');let cost=c.id.startsWith('Р-')?faithPrice(g,c):unitPrice(g,c,r.round,i), resource=({Ю:"gold",Р:"faith",М:"mana"})[c.id[0]];if(g[resource]<cost)fail('Недостаточно ресурса: '+resource);g[resource]-=cost;if(resource==='mana')payManaCards(g,cost);if(c.id[0]==="Р"&&p.ruler==="П-001")vote(g);removeHandCard(g,i);g[row][j]={id:c.id,atk:+m[2],hp:+m[3],maxHp:+m[3],baseAtk:+m[2],summonedRound:r.round,def:+m[4],acted:false,used:!/Стремительность/.test(c.ability)};unitPlaced(g,c,g[row][j]);beginNamedPlacement(r,p,c,row,j,map);if(['М-025','М-049','М-058'].includes(c.id))g.alinaPlacement=true;if(c.id==='Ю-056'&&hypnosisChoices(r,p,map).length)g.hypnosisPlacement=true;if(c.id==='Ю-057')for(const v of [...g.front,...g.back])if(v&&v!==g[row][j])(v.blessings??=[]).push({atk:2,def:1,expires:r.round+2});if(resource==='gold'&&g.mobilization?.left&&r.round<=g.mobilization.expires){if(g.mobilization.first){g[row][j].used=false;g.mobilization.first=false;}g.mobilization.left--;}if(/^Р-03[0-3]$/.test(c.id))summon(g,map,Number(c.id.slice(2))-29,r.round);if(c.id==='Ю-043')summon(g,map,21,r.round);if(c.id==='М-004')summon(g,map,11,r.round);if(c.id==='М-006'&&g.mana>=1&&summon(g,map,10,r.round))g.mana--;if(c.id.startsWith("М-"))magicLink(g,map);g.played++;return;}fail('Неизвестное действие');}
+function startChoices(r,p,map) {
+  const g=p.game;
+  if(g.alinaForesight)return alinaForesightChoices(g,map);
+  if(g.descentPending)return descentChoices(r,p,map);
+  const pending=objectChoices(g,map).filter(x=>g.buildings[x.slot]?.pendingHeal||g.buildings[x.slot]?.pendingArtifact);
+  if(pending.length)return pending;
+  const objectEffects=(g.startObjects??[]).map(slot=>({kind:'startObject',slot,label:'Применить: '+map.get(g.buildings[slot].id).name}));
+  return [...(g.turnEffects??[]).filter(effect=>!effect.row||g[effect.row][effect.slot]),...objectEffects];
 }
-function applyTableAction(r,p,b,map){let g=p.game;if(r.players[r.turn]!==p)fail('Не ваш ход');if(b.action==='income'){if(r.phase!=='income'||!resources.includes(b.resource))fail('Выберите ресурс');for(const k of resources)g[k]=Math.min(k==='mana'?manaCap(g):10,g[k]+1+(k===b.resource?2:0));g.played=0;g.bought=false;g.morgulSwitched=false;g.morgulFaithPlayed=false;g.sinPlayed=false;g.goldCardPlayed=false;g.monsterPlayed=false;g.emhyrKill=false;startEffects(g,map);extraStart(r,p,map);for(const u of [...g.front,...g.back])if(u)u.greed=false;
-r.phase='battle';
-const sources=[...g.front,...g.back].filter(u=>u&&u.hp>0&&!u.seals);
-const depth=Math.min(g.deck.length,Math.max(0,...sources.map(u=>Math.max(rank(ability(u,map),'Предвидение'),
- ...(u.equipment||[]).map(id=>rank(map.get(id).ability,'Предвидение'))))));
-if(g.hp>0&&depth>1){g.foresight=depth;return;}
-finishDraw(r,g,map);return;}if(r.phase!=='battle')fail('Сначала выберите доход');if(g.foresight){
- const choice=b.action==='extra'&&b.kind==='turnForesight'&&foresightChoices(g,map).find(x=>x.mode===b.mode);
- if(!choice)fail('Сначала завершите Предвидение');
- const count=g.foresight;
- const top=g.deck.splice(-count).reverse();
- g.deck.push(...choice.mode.split(',').map(i=>top[Number(i)]).reverse());
- delete g.foresight;finishDraw(r,g,map);return;
-}if(b.action==='extra'&&b.kind==='dragonAttack'){attackDragon(r,p,b,map);return;}if(b.action==='extra'){extra(r,p,b,map);return;}if(b.action==='event'){playEvent(r,p,b,map);return;}if(b.action==='ruler'){const o=rulerOption(r,p);if(!o.enabled)fail(o.reason);g.rulerUsed=true;g.hp=Math.min(30,g.hp+6);for(const u of [...g.front,...g.back].filter(Boolean)){heal(u,6);u.poison=0;u.burn=0;}r.log.push(p.name+': Алители — исцеление и очищение');return;}if(b.action==='spell'){extra(r,p,{...b,kind:'magic'},map);return;}if(b.action==='attack'){attack(r,p,b,map);return;}if(b.action==='end'){if(g.descent?.pending)fail('Выберите лик Моргула');extraEnd(g,map,r.round);endEffects(g,map);advance(r,map);return;}if(b.action==='play'){let i=b.index,j=b.slot,row=b.row;if(!Number.isInteger(i)||!Number.isInteger(j)||j<0||j>3||!['front','back'].includes(row)||!g.hand[i]||g[row][j]||g.played>=3)fail('Недопустимое размещение');let c=map.get(g.hand[i]);let m=c.stats.match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)$/);if(!['Ю','Р','М'].includes(c.id[0])||!m)fail('Пока доступны только обычные юниты с числовой стоимостью');if(row==='back'&&!backOnly(c))fail('Для теста задний ряд доступен только при явном указании');if(row==='front'&&backOnly(c))fail('Для теста эта карта размещается в заднем ряду');const cost=unitCost(r,g,c,+m[1]),resource=({Ю:'gold',Р:'faith',М:'mana'})[c.id[0]];if(g[resource]<cost)fail('Недостаточно ресурса: '+resource);if(resource==='mana')spendMagic(g,cost);else g[resource]-=cost;if(resource==='faith')g.morgulFaithPlayed=true;if(resource==='gold')g.goldCardPlayed=true;if(isMonster(c.id))g.monsterPlayed=true;if(sins.has(c.id))g.sinPlayed=true;if(c.id[0]==="Р"&&p.ruler==="П-001")g.votes=Math.min(6,g.votes+1);takeHandCard(g,i);g[row][j]={id:c.id,atk:+m[2],hp:+m[3],maxHp:+m[3],baseAtk:+m[2],summonedRound:r.round,def:+m[4],acted:false,used:!/Стремительность/.test(c.ability)&&!(g.rebelRally&&c.id==='Ю-027')};if(c.id==='Ю-063'&&g.deck.some(id=>id!==c.id&&elderBlood.has(id)))g[row][j].elderSearch=true;
-if(c.id==='Ю-049')g[row][j].merkulPending=true;if(c.id==='Ю-064')g[row][j].seals=g.azrahalDeparted?0:10;if(c.id==='Ю-057')for(const v of [...g.front,...g.back])if(v&&v!==g[row][j])(v.blessings??=[]).push({atk:2,def:1,expires:r.round+2});if(resource==='gold'&&g.mobilization?.left&&r.round<=g.mobilization.expires){if(g.mobilization.first){g[row][j].used=false;g.mobilization.first=false;}g.mobilization.left--;}if(/^Р-03[0-3]$/.test(c.id))summon(g,map,Number(c.id.slice(2))-29,r.round);if(c.id==='Ю-043')summon(g,map,21,r.round);if(c.id==='М-025'){summon(g,map,11,r.round);summon(g,map,11,r.round);}if(c.id==='М-004')summon(g,map,11,r.round);if(c.id==='М-006'&&g.mana>=1&&summon(g,map,10,r.round))g.mana--;if(c.id.startsWith("М-"))magicLink(g,map);g.played++;return;}fail('Неизвестное действие');}
-function finishDraw(room,game,map){
- if(game.hp>0){
-  if(game.deck.length){const id=game.deck.pop();(game.hand.length<10?game.hand:game.discard).push(id);}
-  else damageRuler(game,2);
- }
- if(game.hp<=0)advance(room,map);
+function resolveTurnChoice(r,p,b,map) {
+  const g=p.game;
+  if(b.kind==='descentFace'){activateDescent(r,p,b,map);return;}
+  if(b.kind==='alinaForesight'){useAlina(r,p,b,map);delete g.alinaForesight;return;}
+  if(b.kind==='object'){extra(r,p,b,map);return;}
+  if(b.kind==='startObject'&&g.buildings[b.slot]?.id==='З-032'&&g.deck.length>1)g.alinaForesight=2;
+  if(b.kind==='startObject'){resolveStartObject(r,g,b.slot,map);sweep(g,map);return;}
+  g.turnEffects.splice(g.turnEffects.indexOf(b),1);
+  if(b.kind==='startDescent')g.descentPending=true;
+  else if(b.kind==='startAlina'&&g.deck.length>1)g.alinaForesight=Number(b.mode);
+  else if(b.kind==='turnUnit')resolveUnitEffect(g,b,map);
+  else if(b.kind==='startNamed')resolveExtraStart(r,p,b,map);
+  g.turnEffects=g.turnEffects.filter(effect=>!effect.row||g[effect.row][effect.slot]);
 }
-function foresightChoices(game,map){
- const top=game.deck.slice(-game.foresight).reverse();
- const permutations=values=>values.length
-  ? values.flatMap((value,index)=>permutations(values.filter((_,i)=>i!==index)).map(rest=>[value,...rest]))
-  : [[]];
- return permutations(top.map((_,index)=>index)).map(order=>({
-  kind:'turnForesight',mode:order.join(','),label:'Предвидение · '+order.map(i=>map.get(top[i]).name).join(' → ')
- }));
+function continueTurn(r,p,map) {
+  const g=p.game;
+  const choices=()=>r.phase==='endEffects'?g.turnEffects:startChoices(r,p,map);
+  if(hasSurvivalChoice(r))return;
+  let available=choices();
+  while(available.length===1&&!['object','alinaForesight','descentFace'].includes(available[0].kind)){
+    resolveTurnChoice(r,p,available[0],map);
+    if(hasSurvivalChoice(r))return;
+    available=choices();
+  }
+  if(available.length)return;
+  if(r.phase==='endEffects'){
+    for(const u of [...g.front,...g.back])if(u){delete u.disease;u.blessings=(u.blessings||[]).filter(b=>!b.endThisTurn);}
+    extraEnd(g,map);
+    delete g.rebelRally;delete g.betrayalTarget;
+    advance(r,map);
+    return;
+  }
+  preventDefeat(g,r);
+  if(g.hp<=0){advance(r,map);return;}
+  if(g.deck.length){const id=g.deck.pop();(g.hand.length<10?g.hand:g.discard).push(id);}
+  else g.hp-=2;
+  preventDefeat(g,r);
+  for(const u of [...g.front,...g.back])if(u)u.greed=false;
+  r.phase='battle';
+  if(g.hp<=0)advance(r,map);
 }
-function advance(r,map){r.pactOffers=[];delete r.spellOffer;reconcilePacts(r);let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=1){r.phase='finished';return;}do{r.turn++;if(r.turn===r.players.length){r.log=[];dragonRoundEnd(r,map);r.turn=0;r.round++;expire(r);reconcilePacts(r,true)}}while(r.players[r.turn].game.hp<=0);r.phase='income';}
+function advance(r,map){let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=1){r.phase='finished';return;}do{r.turn++;if(r.turn===r.players.length){r.log=[];r.turn=0;r.round++;dragonRoundEnd(r,map);cleanPacts(r);tradeRound(r);for(const p of r.players)p.game.round=r.round;expire(r)}}while(r.players[r.turn].game.hp<=0);r.phase='income';}
 
 function attack(r,p,b,map){
+ if(b.targetRow==='dragon'){const {g,u,a,ranged}=attackCheck(r,p,b,map);u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));damageDragon(r,p,Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk-Math.max(0,r.dragon.def-pierce)));return;}
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
- const splash=u.id==='Ю-061'&&u.judgeBy===undefined&&u.rage>=3&&![...g.front,...g.back].some(ally=>ally?.id==='Ю-049');
- const verdictTarget=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability);
- const verdict=Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0));
- if(verdictTarget&&verdict>0&&p.ruler==='П-008'){const progress=g.morgulProgress??={};progress.verdicts=(progress.verdicts||0)+1;}
- const pierce=(u.id==='Ю-057'?3:0)+Math.max(rank(a,'Пробитие'),...(u.blessings||[]).map(b=>b.pierce||0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+(v&&g.betrayed?.includes(b.target)?2:0)+allianceBonus(r,r.players.indexOf(p),b.target)+(verdictTarget?verdict+(g.morgulFace==='judge'&&verdict>0?2:0):0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen){delete u.frozen;return;}
- if(building){building.hp-=damage;if(building.hp<=0){enemy.discard.push(building.id);enemy.buildings[b.targetSlot]=null;}}else if(v){hurt(v,damage);onHit(u,v,map);const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-rank(a,'Оберег'));if(v.hp<=0){u.hp-=Math.max(0,Math.max(rank(va,'Возмездие')+(enemy.morgulFace==='punisher'&&rank(va,'Возмездие')>0?2:0),...(v.blessings||[]).map(b=>b.revenge||0))-rank(a,'Оберег'));if(u.hp>0)onKill(g,u,map);}
- const hit=[v];
- if(splash)for(const slot of [b.targetSlot-1,b.targetSlot+1]){
-  const neighbor=enemy[b.targetRow][slot];
-  if(neighbor){hurt(neighbor,2);hit.push(neighbor);}
- }
- sweep(enemy,map);sweep(g,map);
- if(hit.some(unit=>unit.hp<=0)){
-  const expansion=rank(a,'Экспансия');
-  if(expansion&&u.expansionRound!==r.round){
-   u.expansionRound=r.round;
-   g.influence=Math.min(10,g.influence+expansion);
-  }
-  if(p.ruler==='П-004'&&!g.emhyrKill){
-   g.emhyrKill=true;
-   g.gold=Math.min(10,g.gold+2);
-   g.influence=Math.min(10,g.influence+1);
-  }
-  if(g.micentriusRound!==r.round&&['Р-016','Р-017','Р-018','Р-035'].includes(u.id)&&
-     [...g.front,...g.back].some(ally=>ally?.id==='Р-062')){
-   g.micentriusRound=r.round;
-   g.faith=Math.min(10,g.faith+2);
-  }
- }}
- else {damageRuler(enemy,damage);if(enemy.hp===0){for(const k of resources)g[k]=Math.min(k==='mana'?manaCap(g):10,g[k]+Math.floor(enemy[k]/2));g.territories+=enemy.territories;}}
+ const verdict=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?verdictBonus(g,Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0))):0;
+ const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;if(verdict)recordFace(g,'verdicts');
+ if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-Math.max(rank(a,'Оберег'),objectWard(g,u,map))));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
+  if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){u.hp-=Math.max(0,((n)=>n&&n+2*Number(activeFace(enemy,'punisher')))(Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(b=>b.revenge||0)))-rank(a,'Оберег'));if(u.hp>0&&!survivalOptions(enemy,v,map).length)onKill(g,u,map);}sweep(enemy,map);sweep(g,map);if(v.hp<=0&&!enemy[b.targetRow].includes(v))micentiusKill(g,u,r.round);if(v.hp<=0&&!enemy[b.targetRow].includes(v)&&g[b.row][b.slot]===u&&u.equipment?.includes('М-047')&&!g.eirwenUsed){g.eirwenOffer=true;g.eirwenUsed=true;}}
+ else hitRuler(r,p,b.target,damage,map);
  r.log.push(`${p.name}: ${map.get(u.id).name} → ${v?map.get(v.id).name:t.name}, урон ${damage}`);r.log=r.log.slice(-50);
- reconcilePacts(r);
  if(r.players.filter(x=>x.game.hp>0).length<=1)r.phase='finished';
 }
-function unitCost(room,game,card,base){
- const mobilized=card.id.startsWith('Ю-')&&game.mobilization?.left&&room.round<=game.mobilization.expires;
- const sinDiscount=sins.has(card.id)&&!game.sinPlayed&&sinCount(game)>=5;
- const aelindor=card.id.startsWith('М-')&&!game.magicCardPlayed&&[...game.front,...game.back].some(u=>u?.id==='Ю-063'&&u.judgeBy===undefined);
- const sage=game.morgulFace==='sage'&&!game.morgulFaithPlayed&&card.id.startsWith('Р-');
- const aur=game.ruler==='П-007'&&!game.monsterPlayed&&isMonster(card.id);
- const conclaveDiscount=room.round<=game.conclaveUntil&&conclave.has(card.id)?2:0;
- const ruz=game.ruzdonDiscount?.[card.id]>=room.round?2:0;
- const palace=card.id.startsWith('Ю-')&&!game.goldCardPlayed&&game.buildings?.some(z=>z?.id==='С-055');
- return mobilized||sinDiscount||palace||aelindor||aur||ruz||conclaveDiscount||sage
-  ?Math.max(1,base-(mobilized?2:0)-Number(sinDiscount)-Number(Boolean(palace))-(aelindor?2:0)-Number(aur)-ruz-conclaveDiscount-Number(sage)):base;
-}
-function damageRuler(game, damage){
- game.hp=Math.max(0,game.hp-damage);
- if(game.hp===0&&game.lastMercy&&!game.lastMercy.used){
-  game.hp=1;
-  game.lastMercy.used=true;
- }
-}
-function rank(a,key){const m=a.match(new RegExp(key+' (IV|III|II|I|V|[0-9]+)'));return m?({I:1,II:2,III:3,IV:4,V:5}[m[1]]||Number(m[1])):0;}
 
 export function attackCheck(r,p,b,map){
  if(r.phase!=="battle"||r.players[r.turn]!==p||p.game.hp<=0)fail("Не ваш ход");
  const g=p.game,t=r.players[b.target];
+ if(b.targetRow==='dragon'&&b.target===-1&&b.targetSlot===0&&r.dragon){
+  const u=['front','back'].includes(b.row)&&Number.isInteger(b.slot)?g[b.row][b.slot]:null;
+  if(!u||sealed(u)||u.used||['Р-061','Р-062'].includes(u.id))fail('Юнит не готов');
+  const a=u.judgeBy===undefined?map.get(u.id).ability:'';if(u.prison&&!/Неудержимость/.test(a))fail('Кристаллическая темница');return {g,u,a,ranged:/Дальний бой/.test(a)};
+ }
  if(!t||t===p||t.game.hp<=0||!['front','back'].includes(b.row)||!Number.isInteger(b.slot))fail('Недопустимая цель');
- const u=g[b.row][b.slot];if(!u||u.used||u.seals>0||(u.magicPrison&&!/Неудержимость/.test(map.get(u.id).ability))||['Р-061','Р-062'].includes(u.id))fail('Юнит не готов');
+ const u=g[b.row][b.slot];if(!u||u.used||sealed(u))fail('Юнит не готов');
  const a=ability(u,map)+" "+(u.equipment||[]).map(id=>map.get(id).ability).join(" "), ranged=/Дальний бой/.test(a), enemy=t.game;
- if(!(sins.has(u.id)&&sinCount(g)>=7)&&protectedPair(r,r.players.indexOf(p),b.target)&&!/Вероломство/.test(a)&&!(['front','back'].includes(b.targetRow)&&/Неподконтрольность/.test(a)))fail('Действует договор');
- const front=enemy.front.some(Boolean);const rows=ranged||/Проникновение/.test(a)||!front?['front','back']:['front'];
- const guards=!ranged&&rows.some(row=>enemy[row].some(v=>v&&(v.judgeBy===undefined&&/Страж/.test(map.get(v.id).ability))));
+ if(protectedPair(r,r.players.indexOf(p),b.target)&&!/Вероломство/.test(a)&&!(isSin(u.id)&&sinTier(g)>=7)&&!(b.targetRow!=='ruler'&&b.targetRow!=='building'&&(/Неподконтрольность/.test(a)||thrallLevel(u)>=5)))fail('Действует пакт');
+ if(u.prison&&!/Неудержимость/.test(a))fail('Кристаллическая темница');
+ const front=enemy.front.some(v=>v&&!sealed(v));const rows=ranged||/Проникновение|Полёт/.test(a)||!front?['front','back']:['front'];
+ const guards=!ranged&&!/Полёт/.test(a)&&rows.some(row=>enemy[row].some(v=>v&&(v.judgeBy===undefined&&!v.morgulJudged&&/Страж/.test(map.get(v.id).ability))));
  let v,def,building;
- if(b.targetRow==='building'){building=enemy.buildings?.[b.targetSlot];if(!building)fail('Нет сооружения');def=building.def;}else if(b.targetRow==='ruler'){if(front)fail('Правитель защищён');def=(t.ruler==='П-003'?(enemy.side==='rebels'?2:3):Number(map.get(t.ruler).stats.match(/(\d+) ЗЩТ/)[1]))+(enemy.morgulFace==='unyielding'?2:0);}
- else {if(!rows.includes(b.targetRow)||!Number.isInteger(b.targetSlot))fail('Недопустимый ряд');v=enemy[b.targetRow][b.targetSlot];if(!v||v.seals>0||v.id==='Ю-064')fail('Нет цели');if(guards&&!(v.judgeBy===undefined&&/Страж/.test(map.get(v.id).ability)))fail('Сначала Страж');def=stats(enemy,v,b.targetRow,b.targetSlot,r.round,map).def;}
+ if(b.targetRow==='building'){if(!Number.isInteger(b.targetSlot)||b.targetSlot<0||b.targetSlot>=enemy.territories)fail('Нет территории');building=enemy.buildings?.[b.targetSlot];if(!building)fail('Нет сооружения');if(u.id==='Р-061'||(map.get(building.id)?.type!=='wonder'&&u.id==='Р-062'))fail('Юнит не атакует');def=building.def;}else if(['Р-061','Р-062'].includes(u.id))fail('Юнит не атакует');else if(b.targetRow==='ruler'){if(front||chambers(enemy,map))fail('Правитель защищён');def=(t.ruler==='П-003'?(enemy.redaniaSide==='rebel'?2:3):Number(map.get(t.ruler).stats.match(/(\d+) ЗЩТ/)[1]))+Number(hasObject(enemy,'З-051'))+2*Number(activeFace(enemy,'unyielding'));}
+ else {if(b.targetRow==='front'&&!ranged&&!/Полёт/.test(a)&&enemy.buildings?.some(z=>z&&defender(z,map)))fail('Сначала Защитник');if(!rows.includes(b.targetRow)||!Number.isInteger(b.targetSlot))fail('Недопустимый ряд');v=enemy[b.targetRow][b.targetSlot];if(!v||sealed(v))fail('Нет цели');if(guards&&!(v.judgeBy===undefined&&!v.morgulJudged&&/Страж/.test(map.get(v.id).ability)))fail('Сначала Страж');def=stats(enemy,v,b.targetRow,b.targetSlot,r.round,map).def;}
  return {g,t,u,a,ranged,enemy,v,def,building};
 }
 
-export function options(r,p,map){const out={attacks:{},plays:{},events:{},extra:{},special:[],ruler:rulerOption(r,p)};if(r.mountainContest||r.phase!=='battle'||r.players[r.turn]!==p)return out;const g=p.game;if(g.foresight){out.ruler.enabled=false;out.special=foresightChoices(g,map);return out;}out.special=rulerChoices(r,p,map);for(const row of ['front','back'])for(let slot=0;slot<4;slot++){if(!g[row][slot])continue;const targets=[];for(let target=0;target<r.players.length;target++)for(const targetRow of ['front','back','ruler','building'])for(let targetSlot=0;targetSlot<(targetRow==='ruler'?1:targetRow==='building'?5:4);targetSlot++){try{attackCheck(r,p,{row,slot,target,targetRow,targetSlot},map);targets.push(`${target}:${targetRow}:${targetSlot}`)}catch{}}out.attacks[`${row}:${slot}`]=targets;}for(let i=0;i<g.hand.length;i++){const c=map.get(g.hand[i]),m=c.stats.match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)$/),targets=[];if(g.played<3)for(const row of ['front','back'])for(let j=0;j<4;j++){if(['Ю','Р','М'].includes(c.id[0])&&m&&g[({Ю:'gold',Р:'faith',М:'mana'})[c.id[0]]]>=unitCost(r,g,c,+m[1])&&!g[row][j]&&(row==='back')===backOnly(c))targets.push(`${r.players.indexOf(p)}:${row}:${j}`);}out.plays[i]=targets;out.events[i]=eventChoices(r,p,c);out.extra[i]=extraChoices(r,p,c,map);}return out;}
+function reactionChoices(r,p){
+  const next=r.pendingReaction?.responders[0];
+  if(r.players[next?.player]!==p)return [];
+  return [
+    ...(next.cancel?[{kind:'magicReaction',mode:'cancel',label:'Аэларион · отменить заклинание за 4 маны'}]:[]),
+    ...(next.reduce?[{kind:'magicReaction',mode:'reduce',label:'Вальгард · подавить магию за 2 маны'}]:[]),
+    {kind:'magicReaction',mode:'pass',label:'Пропустить реакцию'},
+  ];
+}
+function maybeMagicReaction(r,p,b,map){
+  if(r.phase!=='battle'||r.players[r.turn]!==p||b.action!=='extra'||b.index===undefined)return false;
+  const c=map.get(p.game.hand[b.index]);
+  if(!c?.spell_school||p.game.alinaPlacement||p.game.hypnosisPlacement||p.game.namedPlacement)return false;
+  const directSpell=['М-007','М-009','М-029','М-042'].includes(c.id)&&['magic','storm'].includes(b.kind);
+  const responders=[];
+  for(let offset=1;offset<r.players.length;offset++){
+    const player=(r.turn+offset)%r.players.length;
+    const enemy=r.players[player].game;
+    if(enemy.hp<=0||enemy.magicSilence||protectedPair(r,r.turn,player))continue;
+    const canReact=id=>[...enemy.front,...enemy.back].some(u=>u?.id===id&&!u.prison&&!u.suppressed&&
+      u.judgeBy===undefined&&u.seal?.mode!=='silence');
+    const reduce=directSpell&&b.target===player&&enemy.mana>=2&&enemy.reactionRound!==r.round&&canReact('М-050');
+    const cancel=enemy.mana>=4&&enemy.aelarionRound!==r.round&&canReact('М-061');
+    if(reduce||cancel)responders.push({player,reduce,cancel});
+  }
+  if(!responders.length)return false;
+  validateExtra(r,p,b,map);
+  r.pendingReaction={target:responders[0].player,responders,cast:{...b}};
+  r.phase='reaction';
+  return true;
+}
+function resolveReaction(r,p,b,map){
+  if(b.action!=='extra'||!reactionChoices(r,p).some(x=>x.kind===b.kind&&x.mode===b.mode))fail('Недопустимая реакция');
+  const pending=r.pendingReaction,cast=pending.cast,g=p.game;
+  const caster=r.players[r.turn];
+  if(b.mode==='reduce'){g.mana-=2;g.reactionRound=r.round;g.reactionReduction=2;}
+  if(b.mode==='cancel'){
+    g.mana-=4;g.aelarionRound=r.round;
+    consumeCounteredSpell(caster,cast,map.get(caster.game.hand[cast.index]));
+    absorbHostileSpell(r,caster,map);
+    recordFace(caster.game,'cards');
+  }
+  pending.responders.shift();
+  if(b.mode!=='cancel'&&pending.responders.length){pending.target=pending.responders[0].player;return;}
+  delete r.pendingReaction;
+  r.phase='battle';
+  try{if(b.mode!=='cancel'){extra(r,caster,cast,map);recordFace(caster.game,'cards');}}
+  finally{for(const x of r.players)delete x.game.reactionReduction;}
+}
+export function options(r,p,map){const out={attacks:{},plays:{},events:{},extra:{},special:[],ruler:rulerOption(r,p)};if(r.phase==='sacrifice'){out.special=sacrificeChoices(r,p,map);return out;}if(r.phase==='survival'){out.special=survivalChoices(p,map);return out;}if(r.phase==='eventDecision'){out.special=eventDecisionChoices(r,p,map);return out;}if(r.phase==='reaction'){out.special=reactionChoices(r,p);return out;}if(r.players[r.turn]!==p)return out;if(r.phase==='startEffects'||r.phase==='endEffects'){out.special=r.phase==='endEffects'?p.game.turnEffects:startChoices(r,p,map);return out;}if(r.phase!=='battle')return out;const g=p.game;out.special=rulerChoices(r,p,map);if(g.hypnosisPlacement||g.descentPending||g.namedPlacement)return out;if(g.alinaPlacement){out.special=out.special.filter(b=>b.kind==='alinaIllusions');return out;}for(const row of ['front','back'])for(let slot=0;slot<4;slot++){if(!g[row][slot])continue;const targets=[];for(let target=0;target<r.players.length;target++)for(const targetRow of ['front','back','ruler','building'])for(let targetSlot=0;targetSlot<(targetRow==='ruler'?1:targetRow==='building'?(r.players[target].game?.territories ?? 0):4);targetSlot++){try{attackCheck(r,p,{row,slot,target,targetRow,targetSlot},map);targets.push(`${target}:${targetRow}:${targetSlot}`)}catch{}}if(r.dragon)try{attackCheck(r,p,{row,slot,target:-1,targetRow:'dragon',targetSlot:0},map);targets.push('-1:dragon:0');}catch{}out.attacks[`${row}:${slot}`]=targets;}for(let i=0;i<g.hand.length;i++){const c=map.get(g.hand[i]),m=c.stats.match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)$/),targets=[];if(g.played<3)for(const row of ['front','back'])for(let j=0;j<4;j++){if(['Ю','Р','М'].includes(c.id[0])&&m&&g[({Ю:'gold',Р:'faith',М:'mana'})[c.id[0]]]>=(c.id.startsWith('Р-')?faithPrice(g,c):unitPrice(g,c,r.round,i))&&!g[row][j]&&(row==='back')===backOnly(c))targets.push(`${r.players.indexOf(p)}:${row}:${j}`);}out.plays[i]=targets;out.events[i]=eventChoices(r,p,c,map);out.extra[i]=extraChoices(r,p,c,map);}return out;}
 
 function rulerOption(r,p){if(p.ruler!=="П-009")return {enabled:false,reason:"Активная способность этого правителя ещё не реализована"};if(p.game?.rulerUsed)return {enabled:false,reason:"Заряд уже использован"};if(r.phase!=="battle"||r.players[r.turn]!==p)return {enabled:false,reason:"Доступно в свою основную фазу"};if(p.game.hp<5)return {enabled:false,reason:"Вторая ипостась пока не реализована"};return {enabled:true,reason:"Исцеление на 6 ОЗ и очищение яда и горения; раз за партию"};}
+
+
+const hasSurvivalChoice=r=>r.players.some(p=>[...p.game.front,...p.game.back].some(u=>u?.survivalPending));
+function survivalChoices(p,map){
+ const g=p.game;
+ return ['front','back'].flatMap(row=>g[row].flatMap((u,slot)=>u?.survivalPending?survivalOptions(g,u,map).map(mode=>({
+   kind:'survival',row,slot,mode,label:map.get(u.id).name+' · '+(mode==='staff'?'Посох Тринадцати':'Возвращение'),
+ })):[]));
+}
+function resolveSurvivalChoice(r,p,b,map){
+ if(b.action!=='extra'||!survivalChoices(p,map).some(c=>['kind','row','slot','mode'].every(k=>c[k]===b[k])))fail('Недопустимый выбор спасения');
+ const g=p.game;
+ resolveSurvival(g,g[b.row][b.slot],b.mode,map);
+ sweep(g,map);
+ if(hasSurvivalChoice(r))return;
+ r.phase=r.survivalResume;
+ delete r.survivalResume;
+ if(['startEffects','endEffects'].includes(r.phase))continueTurn(r,r.players[r.turn],map);
+}
+
+
