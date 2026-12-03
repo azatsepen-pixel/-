@@ -1,4 +1,4 @@
-import {activeDeckId,listDecks,selectDeck,starterDeck} from './decks.mjs';
+import {activeDeckId,listDecks,selectDeck,starterDeck,starterPlans} from './decks.mjs';
 const $ = id => document.getElementById(id);
 const resources = {gold:'Золото', mana:'Мана', faith:'Вера', influence:'Влияние'};
 const phaseNames = {lobby:'Ожидание игроков',mulligan:'Стартовая замена',income:'Выбор дохода',startEffects:'Начало хода',endEffects:'Конец хода',reaction:'Реакция',eventDecision:'Решение по событию',survival:'Спасение',sacrifice:'Самопожертвование',battle:'Основная фаза',finished:'Партия завершена'};
@@ -39,8 +39,10 @@ const rulers = cards.filter(card => card.id.startsWith('П-'));
 function draftForGame() {
   const id = activeDeckId();
   if(id.startsWith('starter:')) {
-    const ruler = id.slice(8);
-    if(rulers.some(card => card.id === ruler)) return {ruler,deck:starterDeck(cards,ruler)};
+    const [ruler,variantText] = id.slice(8).split(':');
+    const variant=Number(variantText||0);
+    const plan=starterPlans[ruler]?.[variant];
+    if(plan) return {ruler,name:plan[0],deck:starterDeck(cards,ruler,variant),redaniaSide:plan[3]};
   }
   return listDecks(byId).find(deck => deck.id === id) || readDraft();
 }
@@ -48,8 +50,11 @@ function populateMenu() {
   const id = activeDeckId();
   add($('my-decks'),'option','Выберите сохранённую').value = '';
   for(const deck of listDecks(byId)) add($('my-decks'),'option',deck.name).value = deck.id;
-  for(const ruler of rulers) add($('starter-decks'),'option',ruler.name).value = ruler.id;
-  if(id.startsWith('starter:')) $('starter-decks').value = id.slice(8);
+  for(const ruler of rulers){
+    const group=add($('starter-decks'),'optgroup');group.label=ruler.name;
+    starterPlans[ruler.id].forEach(([name],i)=>{add(group,'option',name).value=ruler.id+':'+i;});
+  }
+  if(id.startsWith('starter:')) $('starter-decks').value = id.slice(8)+(id.split(':').length===2?':0':'');
   else if(id) $('my-decks').value = id;
   updateDeckStatus();
 }
@@ -58,12 +63,12 @@ function updateDeckStatus() {
   $('deck-status').textContent = draft.deck?.length === 40
     ? 'Выбрана: '+(draft.name || byId.get(draft.ruler)?.name || 'сохранённая колода')+' · 40 карт'
     : 'Выберите готовую колоду или сохраните свою в редакторе';
-  $('menu-redania-choice').hidden = draft.ruler !== 'П-003';
+  $('menu-redania-choice').hidden = draft.ruler !== 'П-003'||!!draft.redaniaSide;
 }
 function startBotGame(mode,capacity) {
   const draft = draftForGame();
   act('createBots',{name:$('name').value.trim() || 'Вы',capacity,mode,
-    ruler:draft.ruler,deck:draft.deck,redaniaSide:$('menu-redania').value});
+    ruler:draft.ruler,deck:draft.deck,redaniaSide:draft.redaniaSide||$('menu-redania').value});
 }
 function dialog(title) {
   const body = $('dialog-body');
@@ -494,7 +499,7 @@ function draw(s) {
   $('players').replaceChildren();
   for(const p of s.players) add($('players'),'p',p.name+' · '+rulerName(p)+' · '+(p.ready ? 'готов' : 'ожидание'));
   $('ready').hidden = s.phase !== 'lobby';
-  $('redania-choice').hidden = s.phase !== 'lobby' || draftForGame().ruler !== 'П-003';
+  $('redania-choice').hidden = s.phase !== 'lobby' || (draftForGame().ruler !== 'П-003'||!!draftForGame().redaniaSide);
   $('start').hidden = s.phase !== 'lobby' || !s.host;
   $('start').disabled = s.players.length !== s.capacity || !s.players.every(p => p.ready);
   $('confirm').hidden = s.phase !== 'mulligan' || s.confirmed;
@@ -545,7 +550,7 @@ $('create').onclick = () => act('create',{name:$('name').value,capacity:Number($
 $('join').onclick = () => act('join',{name:$('name').value,code:$('code').value.trim()});
 $('ready').onclick = () => {
   const draft = draftForGame();
-  act('ready',{deck:draft.deck,ruler:draft.ruler,redaniaSide:$('redania-side').value});
+  act('ready',{deck:draft.deck,ruler:draft.ruler,redaniaSide:draft.redaniaSide||$('redania-side').value});
 };
 $('start').onclick = () => act('start');
 $('confirm').onclick = () => act('confirm');

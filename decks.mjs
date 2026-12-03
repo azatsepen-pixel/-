@@ -30,19 +30,46 @@ export function listDecks(byId){
 export const activeDeckId=()=>localStorage.getItem(activeKey)||'';
 export const selectDeck=id=>localStorage.setItem(activeKey,id);
 export function saveDecks(decks){localStorage.setItem(storageKey,JSON.stringify(decks));}
-export function starterDeck(cards,ruler){
+
+export const starterPlans={
+ 'П-001':[['Паладины Совета','Милосердие|Страж|Паладин|Благословение',27],['Вера и реликвии','Молитва|Исцеление|Разрушение|Реликвия',23]],
+ 'П-002':[['Семь Грехов','Семь Грехов|Предвидение|Золото',25],['Союз рас','Единство|Объединение|Симбиоз',29]],
+ 'П-003':[['Королевская гвардия','Рейнард|Королевск|Страж|Верность|Редания',27,'royal'],['Восстание Рулена','Рулен|Восстание|Мятеж|Повстан',25,'rebel']],
+ 'П-004':[['Имперские легионы','Нильфгаард|Командование|Экспансия|Строй',29],['Имперские рубежи','Нильфгаард|Защитник|территори|Покои',24]],
+ 'П-005':[['Прилив','Прилив|Горение|Дальний бой|Прямой урон',27],['Отлив','Отлив|Страж|Милосердие|Замороз|Исцеление',22]],
+ 'П-006':[['Дриады Брокилона','Дриад|Симбиоз|Дальний бой|Яд',27],['Вековые энты','Энт|Разрастание|Регенерация|Роща',28]],
+ 'П-007':[['Стая Аурегона','Стая|Чудище|Пожирание|Стремительность',29],['Дикие земли','Чудище|Неподконтрольность|призыв|Логово',25]],
+ 'П-008':[['Служители Моргула','Моргул|Приговор|Проповедь|Вероломство',27],['Печати и лики','Моргул|Писание|Нисхождение|Лик|Печать',23]],
+ 'П-009':[['Милость Алители','Алители|Милосердие|Очищение|Исцеление',26],['Кара Алители','Алители|Разрушение|Кара|Мицентриус',25]]
+};
+const sins=['Ю-061','Ю-049','Ю-050','Ю-051','Ю-052','Ю-053','М-058'];
+export function starterDeck(cards,ruler,variant=0){
+ const plans=starterPlans[ruler];
+ if(!plans)return [];
+ const [,theme,unitTarget]=plans[variant]||plans[0];
+ const thematic=new RegExp(theme,'i');
  const unit=card=>/^\d+\/\d+\/\d+\/\d+$/.test(card.stats);
- const legal=cards.filter(card=>canInclude(card,ruler)).sort((a,b)=>a.rarity-b.rarity||
-  Number(a.stats.split('/')[0])-Number(b.stats.split('/')[0]));
- const deck=[],counts=new Map(),rare=[0,0,0,0,0,0];
+ const score=card=>Number(thematic.test(card.name+' '+card.ability))*8-
+   Number(card.stats.split('/')[0]||5)*.55-card.rarity*.45;
+ const legal=cards.filter(card=>canInclude(card,ruler)).sort((a,b)=>score(b)-score(a));
+ const deck=[],copies=new Map(),rare=Array(6).fill(0);
+ const byId=new Map(legal.map(card=>[card.id,card]));
+ function add(card){
+  if(!card||deck.length>=40)return false;
+  const count=copies.get(card.id)||0;
+  if(count>=(card.type==='wonder'?1:limits[card.rarity])||card.rarity===4&&rare[4]>=4||card.rarity===5&&rare[5]>=2)return false;
+  deck.push(card.id);copies.set(card.id,count+1);rare[card.rarity]++;
+  return true;
+ }
+ if(ruler==='П-002'&&variant===0)for(const id of sins)add(byId.get(id));
  function fill(pool,target){
-  for(let depth=0;depth<4;depth++)for(const card of pool){
+  for(let round=0;round<4;round++)for(const card of pool){
    if(deck.length>=target)return;
-   const count=counts.get(card.id)||0;
-   if(count!==depth||count>=limits[card.rarity]||(card.rarity===4&&rare[4]>=4)||(card.rarity===5&&rare[5]>=2))continue;
-   deck.push(card.id);counts.set(card.id,count+1);rare[card.rarity]++;
+   if((copies.get(card.id)||0)<=round)add(card);
   }
  }
- fill(legal.filter(unit),26);fill(legal.filter(card=>!unit(card)),40);fill(legal,40);
+ fill(legal.filter(unit),unitTarget);
+ fill(legal.filter(card=>!unit(card)),40);
+ fill(legal,40);
  return deck;
 }

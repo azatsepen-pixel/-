@@ -1,5 +1,5 @@
 import {botStep,hasBotWork,prepareBotHand} from './bot.mjs';
-import {starterDeck} from './decks.mjs';
+import {starterDeck,starterPlans} from './decks.mjs';
 import { resourceLimit } from './objects.mjs';
 import { faceName } from './morgul.mjs';
 import { canonicalId } from './objects.mjs';
@@ -33,9 +33,10 @@ function startBots(body,capacity,player){
  const players=[player];
  for(let i=1;i<capacity;i++){
   const ruler=rulers.splice(randomInt(rulers.length),1)[0].id;
-  const deckList=starterDeck(cards,ruler);
+  const variant=randomInt(starterPlans[ruler].length);
+  const deckList=starterDeck(cards,ruler,variant);
   validate(deckList,ruler);
-  players.push({name:'Бот '+i,bot:body.mode,ruler,redaniaSide:ruler==='П-003'?'royal':undefined,deckList,ready:true});
+  players.push({name:'Бот '+i,bot:body.mode,ruler,redaniaSide:starterPlans[ruler][variant][3],deckList,ready:true});
  }
  for(let i=players.length-1;i>0;i--){
   const j=randomInt(i+1);
