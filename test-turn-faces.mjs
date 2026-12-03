@@ -63,7 +63,7 @@ for(const [face,counter,threshold] of [
   p.game.buildings[0]=obj('З-010');
   move(r,p,'income',{resource:'gold'});
   assert.equal(p.game.hand.length,0);
-  select(r,p,'turnUnit','regenerate');
+  assert.ok(!options(r,p,map).special.some(x=>x.mode==='regenerate'));
   select(r,p,'startNamed','aliteli');
   select(r,p,'startObject',undefined);
   select(r,p,'object','heal');

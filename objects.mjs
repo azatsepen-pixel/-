@@ -1,3 +1,4 @@
+import {discardOwnedUnit} from './card-state.mjs';
 import {sinTier,thrallLevel} from './passive-groups.mjs';
 import {ability,rank} from './abilities.mjs';
 import { sealed } from './legacy.mjs';
@@ -42,30 +43,36 @@ export const objectWard = (g, u, map) => Math.max(
 export const barrier = (g, row) => hasObject(g, 'З-050') && ['ruler','back'].includes(row) ? 2 : 0;
 export const loyalty = (g, u, row) => (thrallLevel(u)>=3) || (sins.has(u.id)&&sinTier(g)>=6) || (g.ruler==='П-002'&&races(g)>=7) || (g.redaniaSide==='royal' && royalRedania.has(u.id)) || (g.round<(g.descentUntil??0)&&isMorgulServant(u.id)) || u.revivedByMalkarion&&units(g).some(v=>v.id==='Ю-062') || groveProtects(g, u) || (row === 'front' && hasObject(g, 'С-053'));
 
-export function objectStats(g, u, row, round, map) {
+export function objectStats(g, u, row, round, map, bonuses) {
   const has = id => hasObject(g, id);
   const race = raceOf(u.id);
   const manyRaces = races(g) >= 3;
   const front = row === 'front';
   const orcs = ['orc','goblin','hobgoblin'].includes(race);
-  let atk = Number(race === 'elf' && (has('С-011') || has('С-029')));
-  atk += Number(namedArchers.has(u.id) && has('З-003'));
-  let def = Number(royalRedania.has(u.id) && has('С-016'));
-  if(g.ruler==='П-001'&&['Ю-035','Ю-036'].includes(u.id))def++;
-  if(sins.has(u.id)){const tier=sinTier(g);atk+=Number(tier>=2);def+=Number(tier>=3);}
-  if(rebels.has(u.id))atk+=Math.max(0,...units(g).filter(v=>v!==u&&rebels.has(v.id)).map(v=>rank(ability(v,map),'Восстание')));
-  if(g.ruler==='П-002'){const n=races(g);atk+=Number(n>=2)+Number(n>=4);def+=Number(n>=3)+Number(n>=6);}
-  if(g.ruler==='П-004'&&nilfgaard.has(u.id))atk+=Math.min(3,Math.floor(g.territories/2));
+  let atk=0,def=0;
+  const add=(source,attack=0,defense=0)=>{
+    atk+=attack;def+=defense;
+    if(attack||defense)bonuses?.push({source,atk:attack,def:defense});
+  };
+  const title=id=>map.get(id)?.name||id;
+  if(race==='elf'&&(has('С-011')||has('С-029')))add(title(has('С-011')?'С-011':'С-029'),1);
+  if(namedArchers.has(u.id)&&has('З-003'))add(title('З-003'),1);
+  if(royalRedania.has(u.id)&&has('С-016'))add(title('С-016'),0,1);
+  const ruler=map.get(g.ruler)?.name;
+  if(g.ruler==='П-001'&&['Ю-035','Ю-036'].includes(u.id))add(ruler,0,1);
+  if(sins.has(u.id)){const tier=sinTier(g);add('Семь Грехов',Number(tier>=2),Number(tier>=3));}
+  if(rebels.has(u.id))add('Восстание',Math.max(0,...units(g).filter(v=>v!==u&&rebels.has(v.id)).map(v=>rank(ability(v,map),'Восстание'))));
+  if(g.ruler==='П-002'){const n=races(g);add(ruler,Number(n>=2)+Number(n>=4),Number(n>=3)+Number(n>=6));}
+  if(g.ruler==='П-004'&&nilfgaard.has(u.id))add(ruler,Math.min(3,Math.floor(g.territories/2)));
   if(g.ruler==='П-005'&&race==='fish'){
     const both=round<(g.oceanUntil??0);
-    atk+=Number(both||round%2===1);def+=Number(both||round%2===0);
+    add(ruler,Number(both||round%2===1),Number(both||round%2===0));
   }
   if(g.ruler==='П-007'){
-    if(creatures.has(u.id))atk++;
-    if(/Неподконтрольность/.test(map.get(u.id)?.ability??''))def++;
+    add(ruler,Number(creatures.has(u.id)),Number(/Неподконтрольность/.test(map.get(u.id)?.ability??'')));
   }
-  if (g.redaniaSide==='royal' && royalRedania.has(u.id)) def++;
-  if (g.redaniaSide==='rebel' && rebels.has(u.id)) atk+=g.rebelRally?4:1;
+  if (g.redaniaSide==='royal' && royalRedania.has(u.id)) add('Рейнард III',0,1);
+  if (g.redaniaSide==='rebel' && rebels.has(u.id)) add('Рулен II',g.rebelRally?4:1);
   atk += Number(orcs && (has('С-013') || has('С-031')));
   def += Number(orcs && has('С-031'));
   atk += Number(nilfgaard.has(u.id) && (has('С-017') || has('С-055')));
@@ -77,20 +84,20 @@ export function objectStats(g, u, row, round, map) {
   }
   atk += Number(manyRaces && (has('С-043') || (front && has('З-034'))));
   def += Number(manyRaces && has('С-043'));
-  if (front) def += has('С-045') || has('С-053') ? 2 : Number(has('З-051'));
-  if (has('З-053') && map.get(u.id)?.rarity >= 4) { atk++; def++; }
+  if(front){const id=['С-045','С-053','З-051'].find(has);if(id)add(title(id),0,id==='З-051'?1:2);}
+  if(has('З-053')&&map.get(u.id)?.rarity>=4)add(title('З-053'),1,1);
   if (has('С-048') && ['T-10','T-14','T-16'].includes(u.id)) atk++;
   if (creatures.has(u.id) && has('С-035')) atk++;
-  if(g.scriptureReward&&isMorgulServant(u.id)){atk+=2;def+=2;}
+  if(g.scriptureReward&&isMorgulServant(u.id))add('Шесть писаний',2,2);
   if (isMorgulServant(u.id)) { atk+=has('З-054')?2:Number(has('С-036')); def+=Number(has('С-036')||has('З-054')); }
   if(g.round<(g.descentUntil??0)&&isMorgulServant(u.id)){atk++;def++;}
-  if(isMorgulServant(u.id)){if(activeFace(g,'conqueror'))atk+=2;if(activeFace(g,'unyielding'))def+=2;}
-  if (sins.has(u.id) && has('З-044')) def++;
+  if(isMorgulServant(u.id)){if(activeFace(g,'conqueror'))add('Моргул · Завоеватель',2);if(activeFace(g,'unyielding'))add('Моргул · Несокрушимый',0,2);}
+  if(sins.has(u.id)&&has('З-044'))add(title('З-044'),0,1);
   if (objects(g).some(z=>z.id==='З-045' && (z.side==='royal'?royalRedania:rebels).has(u.id))) {atk++;def++;}
   if(u.revivedByMalkarion&&units(g).some(v=>v.id==='Ю-062'))atk++;
   if(magicalUnit(map.get(u.id))&&units(g).some(v=>v!==u&&v.id==='М-061'))atk+=2;
-  if((u.equipment?.length??0)>0&&units(g).some(v=>v.id==='М-060')){atk++;def++;}
-  if(isAliteliServant(u.id)){if(u.id!=='Р-061'&&units(g).some(v=>v.id==='Р-061'))def++;if(g.ruler==='П-009'&&g.hp<5)atk+=g.aliteliPatronage?3:2;if(round<(g.avengingUntil??0))atk+=3;}
+  if((u.equipment?.length??0)>0&&units(g).some(v=>v.id==='М-060'))add(title('М-060'),1,1);
+  if(isAliteliServant(u.id)){if(u.id!=='Р-061'&&units(g).some(v=>v.id==='Р-061'))add(title('Р-061'),0,1);if(g.ruler==='П-009'&&g.hp<5)add(ruler,g.aliteliPatronage?3:2);if(round<(g.avengingUntil??0))atk+=3;}
   if (elder(u.id)) {
     if(units(g).some(v=>v!==u&&v.id==='М-057')){atk+=2;def++;}
     atk += has('С-060') || has('З-056') ? 2 : 0;
@@ -173,7 +180,7 @@ export function placementChoices(r, p, c, map) {
   if (!permanent(c) || g.played >= 3 || g.influence < placementCost(g,c) ||
       hasObject(g,c.id) || (c.type === 'wonder' && r.players.some(player => hasObject(player.game, c.id))) ||
       (defender(c,map) && defenders(g,map) >= 2)) return [];
-  const modes = c.id === 'З-045' ? ['royal','rebel'] : [];
+  const modes = c.id === 'З-045' ? ['royal','rebel'] : c.id === 'З-058' ? ['front','back'] : [];
   if (c.id==='С-060') { const ids=[...new Set(g.deck.filter(elder))]; modes.push(...(ids.length?ids:[''])); }
   if (c.id === 'З-052') {
     const ids = [...new Set(g.deck.filter(id => map.get(id)?.spell_school))];
@@ -187,7 +194,7 @@ export function placementChoices(r, p, c, map) {
     return (modes.length ? modes : [undefined]).map(mode => ({
       kind:'build', slot, mode,
       label:(c.type === 'wonder' ? 'Разместить чудо' : 'Построить')+' на территории '+(slot+1)+
-        (mode === undefined ? '' : ' · '+(mode === 'royal' ? 'королевская сторона' : mode === 'rebel' ? 'повстанцы' :
+        (mode === undefined ? '' : ' · '+(mode === 'royal' ? 'королевская сторона' : mode === 'rebel' ? 'повстанцы' : mode === 'front' ? 'передний ряд' : mode === 'back' ? 'задний ряд' :
           mode.split(',').filter(Boolean).map(id=>map.get(id).name).join(', ') || 'без поиска')),
     }));
   });
@@ -197,6 +204,7 @@ export function placeObject(r,p,c,b) {
   g.influence -= placementCost(g,c);
   const [,maxHp,def] = c.stats.split('/').map(Number);
   g.buildings[b.slot] = {id:c.id,hp:maxHp,maxHp,def,side:b.mode,serial:r.nextObjectSerial=(r.nextObjectSerial??0)+1};
+  if(c.id==='З-058')g[b.mode].push(null);
   if (c.type === 'building') g.buildingPlayed = true;
   if (c.id === 'З-017') inHand(g,g.deck.pop());
   if (c.id === 'З-025' && p.ruler === 'П-001') g.votes = Math.min(6,g.votes+1);
@@ -214,10 +222,17 @@ export function placeObject(r,p,c,b) {
   }
 }
 
+function collapseBastion(g,row){
+  const unit=g[row].pop();
+  if(!unit)return;
+  if(!unit.token)discardOwnedUnit(g,unit);
+  unitDestroyed(g,unit);
+}
 export function destroyObject(g, slot, r) {
   const z = g.buildings[slot];
   if (!z) return;
   if (z.id === 'З-012') gain(g,'gold',3);
+  if(z.id==='З-058')collapseBastion(g,z.side);
   g.discard.push(z.id);
   g.buildings[slot] = null;
 }
@@ -226,6 +241,10 @@ export function capture(g, enemy, r, map) {
   g.territories += enemy.territories;
   for (let slot=0; slot<enemy.territories; slot++) {
     const z = enemy.buildings[slot];
+    if(z?.id==='З-058'){
+      collapseBastion(enemy,z.side);
+      g[z.side].push(null);
+    }
     g.buildings[start+slot] = z ?? null;
     enemy.buildings[slot] = null;
     if (z && (objects(g).filter(other => other.id === z.id).length > 1 ||

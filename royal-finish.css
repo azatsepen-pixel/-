@@ -90,3 +90,5 @@ body .attack-ready,body .power-ready{animation:ready-pulse 1.8s ease-in-out infi
 @keyframes hit-flash{0%,35%{background:#ff877680;box-shadow:0 0 15px #ff9d85}100%{background:transparent}}
 @keyframes trail{0%{scale:0 1}55%{scale:1 1}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.attack-ready,.power-ready,.attack-target,.attack-trail{animation:none!important}}
+.fortified-slot{border-style:double!important;border-width:3px!important}
+.text-card{display:grid;place-content:center;min-height:2rem;padding:3px;text-align:center;line-height:1.15;overflow-wrap:anywhere}

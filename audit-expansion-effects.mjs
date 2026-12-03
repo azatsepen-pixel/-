@@ -122,6 +122,7 @@ probe('Ч-005',()=>{const {r,g}=setup('Ч-005');damageRuler(g,3,r,{direct:true})
 probe('З-009',()=>{const {g}=setup('З-009');const prior=map.get('Ю-021');unitPlaced(g,prior,unit(prior.id));
   const ordinary=map.get('Ю-001');assert.equal(unitPrice(g,ordinary,1),2);
 });
+probe('З-058',()=>{const {r,a,g}=setup();g.influence=10;income(r,a);build(r,a,'З-058',b=>b.mode==='back');assert.equal(g.front.length,4);assert.equal(g.back.length,5);});
 const missing=cards.filter(c=>/^[ЗЧ]-/.test(c.id)&&!checked.has(c.id)).map(c=>c.id);
 console.log(JSON.stringify({cards:checked.size,missing,failures:[...new Set(failures)]}));
 assert.deepEqual(missing,[]);

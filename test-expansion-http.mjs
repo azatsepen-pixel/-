@@ -27,7 +27,7 @@ try {
     catch { await new Promise(resolve=>setTimeout(resolve,50)); }
   }
   assert.ok(online);
-  assert.equal((await (await fetch(base+'/cards.json')).json()).length,333);
+  assert.equal((await (await fetch(base+'/cards.json')).json()).length,334);
   for (const capacity of [2,3,4]) {
     const host=await request({action:'create',capacity,name:'Хозяин'});
     const clients=[{code:host.code,token:host.token}];

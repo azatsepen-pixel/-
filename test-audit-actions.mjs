@@ -139,7 +139,7 @@ for(const c of cards){
  overview.push({id:c.id,name:c.name,type:c.type??c.id.split('-')[0],choices:choices.length,exercised,error});
 }
 const result={verdicts,overview};
-assert.equal(overview.filter(x=>x.exercised).length,320);
+assert.equal(overview.filter(x=>x.exercised).length,321);
 assert.deepEqual(verdicts.filter(x=>!x.passed),[]);
 console.log(JSON.stringify({
  checks:verdicts.length,failed:verdicts.filter(x=>!x.passed),

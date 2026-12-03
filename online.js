@@ -22,7 +22,7 @@ function button(parent, text, action, className = '') {
 }
 function art(parent, id) {
   const card = byId.get(id);
-  if(card?.token) return add(parent,'span',card.name);
+  if(card?.token || id==='З-058') return add(parent,'span',card.name,'text-card');
   const img = add(parent,'img');
   img.src = encodeURIComponent(id) + '.webp';
   img.alt = card?.name || id;
@@ -125,7 +125,8 @@ function preview(id, unit, index, player) {
 }
 
 function showUnitEffects(parent,unit) {
-  const good=[],bad=[];
+  const good=(unit.passiveBonuses||[]).map(({source,atk,def,effect})=>[source,atk&&'+'+atk+' АТК',def&&'+'+def+' ЗЩТ',effect].filter(Boolean).join(' · '));
+  const bad=[];
   for(const [key,label] of Object.entries({
     frozen:'Заморозка',prison:'Кристаллическая темница',suppressed:'Подавление',
     immobilized:'Обездвиживание',hypnosis:'Гипноз',disease:'Болезнь · −1 АТК',
@@ -361,6 +362,7 @@ function drawPlayer(parent, index, targets) {
     const label = row === 'front' ? 'Передний ряд' : 'Задний ряд';
     const rank = add(ranks,'div','','rank');
     rank.setAttribute('aria-label',label);
+    rank.style.gridTemplateColumns='repeat('+player[row].length+', minmax(0,1fr))';
     for(const [slot,unit] of (player[row] || []).entries()) {
       const key = index+':'+row+':'+slot;
       const canAttack=own&&active()&&!!state.options?.attacks?.[row+':'+slot]?.length;
@@ -384,6 +386,7 @@ function drawPlayer(parent, index, targets) {
         }
       },'slot');
       b.dataset.position=key;
+      if(slot===4)b.classList.add('fortified-slot');
       b.classList.toggle('legal',targets.has(key));
       b.setAttribute('aria-label',label+' · '+(slot+1)+(unit?' · '+byId.get(unit.id)?.name:''));
       b.classList.toggle('occupied',!!unit);

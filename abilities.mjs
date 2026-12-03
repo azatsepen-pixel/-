@@ -9,7 +9,7 @@ import { objectStats, groveProtects, unitDestroyed, boostedHeal } from './object
 export const rank=(a,key)=>{const m=a.match(new RegExp('(?:^|[^А-Яа-яЁё])'+key+' (IV|III|II|I|V|[0-9]+)(?![IV0-9])'));return m?({I:1,II:2,III:3,IV:4,V:5}[m[1]]||Number(m[1])):0};
 const units=g=>[...g.front,...g.back].filter(u=>u&&!sealed(u));
 export const ability=(u,map)=>u.judgeBy!==undefined||u.morgulJudged||u.descentJudgeBy!==undefined?'':([u.copiedAbility,map.get(u.id).ability].filter(Boolean).join(' '));
-export function stats(g,u,row,slot,round,map){const a=ability(u,map), allies=units(g).filter(v=>v!==u);let atk=u.atk-2*Number(u.seal?.mode==='atk')+(u.blessings||[]).reduce((n,b)=>n+(b.atk||0),0),def=u.def-2*Number(u.seal?.mode==='def')+(u.blessings||[]).reduce((n,b)=>n+(b.def||0),0);const skellige=new Set(['Ю-008','Ю-009','Ю-028','Ю-029','Ю-040']);if(allies.some(v=>skellige.has(v.id)))atk+=rank(a,'Братство');const race=raceOf(u.id);if(race&&allies.some(v=>raceOf(v.id)&&raceOf(v.id)!==race))atk+=rank(a,'Единство');const tide=rank(a,'Прилив'),ebb=rank(a,'Отлив'),ocean=g.ruler==='П-005'&&raceOf(u.id)==='fish',both=ocean&&round<(g.oceanUntil??0);if(round%2||both)atk+=tide+Number(ocean&&tide>0);if(round%2===0||both)def+=ebb+Number(ocean&&ebb>0);if(u.hp<=Math.floor(u.maxHp/2))atk+=Math.max(rank(a,'Ярость'),(u.equipment??[]).includes('М-062')?4:0);if(allies.every(v=>v.baseAtk<=u.baseAtk))atk+=rank(a,'Гордыня');atk+=Math.min(3,rank(a,'Стая')*allies.filter(v=>rank(ability(v,map),'Стая')).length);atk+=Math.max(0,...g[row].filter(v=>v&&v!==u).map(v=>rank(ability(v,map),'Воодушевление')));if([g[row][slot-1],g[row][slot+1]].some(v=>v&&rank(ability(v,map),'Строй')))def+=rank(a,'Строй');if(u.id==='Ю-061'&&u.judgeBy===undefined)atk+=u.rage||0;if(u.id==='Ю-059'){if(round%2)atk+=3;else def+=3;}const level=thrallLevel(u);atk+=level>=4?5:level>=2?2:0;def+=level>=3?2:0;if(empireUnit(u.id))atk+=Math.max(0,...allies.filter(v=>empireUnit(v.id)).map(v=>rank(ability(v,map),'Командование')));if(allies.some(v=>raceOf(v.id)==='dryad'))atk+=rank(a,'Симбиоз');if(races(g)>=3)def+=Math.max(0,...allies.map(v=>rank(ability(v,map),'Объединение')));const bonus=objectStats(g,u,row,round,map);atk+=bonus.atk;def+=bonus.def;return {atk:Math.max(0,atk-(u.disease?1:0)),def};}
+export function stats(g,u,row,slot,round,map,bonuses){const a=ability(u,map), allies=units(g).filter(v=>v!==u);let atk=u.atk-2*Number(u.seal?.mode==='atk')+(u.blessings||[]).reduce((n,b)=>n+(b.atk||0),0),def=u.def-2*Number(u.seal?.mode==='def')+(u.blessings||[]).reduce((n,b)=>n+(b.def||0),0);const add=(source,attack=0,defense=0)=>{atk+=attack;def+=defense;if(attack||defense)bonuses?.push({source,atk:attack,def:defense});};const skellige=new Set(['Ю-008','Ю-009','Ю-028','Ю-029','Ю-040']);if(allies.some(v=>skellige.has(v.id)))add('Братство',rank(a,'Братство'));const race=raceOf(u.id);if(race&&allies.some(v=>raceOf(v.id)&&raceOf(v.id)!==race))add('Единство',rank(a,'Единство'));const tide=rank(a,'Прилив'),ebb=rank(a,'Отлив'),ocean=g.ruler==='П-005'&&raceOf(u.id)==='fish',both=ocean&&round<(g.oceanUntil??0);if(round%2||both){add('Прилив',tide);add('Владыка приливов',Number(ocean&&tide>0));}if(round%2===0||both){add('Отлив',0,ebb);add('Владыка приливов',0,Number(ocean&&ebb>0));};if(u.hp<=Math.floor(u.maxHp/2))add('Ярость',Math.max(rank(a,'Ярость'),(u.equipment??[]).includes('М-062')?4:0));if(allies.every(v=>v.baseAtk<=u.baseAtk))add('Гордыня',rank(a,'Гордыня'));add('Стая',Math.min(3,rank(a,'Стая')*allies.filter(v=>rank(ability(v,map),'Стая')).length));add('Воодушевление',Math.max(0,...g[row].filter(v=>v&&v!==u).map(v=>rank(ability(v,map),'Воодушевление'))));if([g[row][slot-1],g[row][slot+1]].some(v=>v&&rank(ability(v,map),'Строй')))add('Строй',0,rank(a,'Строй'));if(u.id==='Ю-061'&&u.judgeBy===undefined)add('Ярость Алдоса',u.rage||0);if(u.id==='Ю-059'){add('Цикл приливов',round%2?3:0,round%2?0:3);}const level=thrallLevel(u);add('Наследие Тралла',level>=4?5:level>=2?2:0,level>=3?2:0);if(empireUnit(u.id))add('Командование',Math.max(0,...allies.filter(v=>empireUnit(v.id)).map(v=>rank(ability(v,map),'Командование'))));if(allies.some(v=>raceOf(v.id)==='dryad'))add('Симбиоз',rank(a,'Симбиоз'));if(races(g)>=3)add('Объединение',0,Math.max(0,...allies.map(v=>rank(ability(v,map),'Объединение'))));const bonus=objectStats(g,u,row,round,map,bonuses);atk+=bonus.atk;def+=bonus.def;return {atk:Math.max(0,atk-(u.disease?1:0)),def};}
 export function heal(u,n){u.hp=Math.min(u.maxHp,u.hp+n)}
 export function readyUnits(g,map) {
   g.magicPlayed=false;
@@ -45,6 +45,18 @@ function addUnitEffects(g,map,phase) {
   }));
 }
 export const unitStartChoices=(g,map)=>addUnitEffects(g,map,'start');
+export function regeneration(g,u,map,bonuses){
+  const base=rank(ability(u,map),'Регенерация');
+  const brokilon=Number(base>0&&g.ruler==='П-006'&&brokelonUnit(u.id));
+  const diversity=Number(g.ruler==='П-002'&&races(g)>=5);
+  const sins=Number(isSin(u.id)&&sinTier(g)>=4);
+  if(base)bonuses?.push({source:'Регенерация',effect:'+'+base+' ОЗ в начале хода'});
+  if(brokilon||diversity)bonuses?.push({source:map.get(g.ruler).name,effect:'+1 ОЗ в начале хода'});
+  if(sins)bonuses?.push({source:'Семь Грехов',effect:'+1 ОЗ в начале хода'});
+  if(isSin(u.id)&&sinTier(g)>=6)bonuses?.push({source:'Семь Грехов',effect:'Верность'});
+  if(isSin(u.id)&&sinTier(g)>=7)bonuses?.push({source:'Семь Грехов',effect:'Неподконтрольность и Вероломство'});
+  return base+brokilon+diversity+sins;
+}
 export const unitEndChoices=(g,map)=>addUnitEffects(g,map,'end');
 export function resolveUnitEffect(g,b,map) {
   const u=g[b.row][b.slot];
@@ -57,7 +69,7 @@ export function resolveUnitEffect(g,b,map) {
       if(n&&(u.growth||0)<3){u.growth=(u.growth||0)+1;u.maxHp+=n;u.hp+=n;}
       break;
     }
-    case 'regenerate': {const n=rank(a,'Регенерация');boostedHeal(g,u,n+Number(n>0&&g.ruler==='П-006'&&brokelonUnit(u.id))+Number(g.ruler==='П-002'&&races(g)>=5)+Number(isSin(u.id)&&sinTier(g)>=4));break;}
+    case 'regenerate': {const healing=regeneration(g,u,map);if(healing)boostedHeal(g,u,healing);break;}
     case 'idle': boostedHeal(g,u,rank(a,'Бездействие'));break;
     case 'poison': if(!groveProtects(g,u))hurt(u,u.poison);u.poison=0;break;
     case 'curse': {
@@ -95,7 +107,7 @@ export function resolveSurvival(g,u,mode,map){
   else{u.returned=true;u.hp=Math.min(u.maxHp,rank(ability(u,map),'Возвращение'));}
 }
 export function sweep(g,map){
-  for(const row of ['front','back'])for(let i=0;i<4;i++){
+  for(const row of ['front','back'])for(let i=0;i<g[row].length;i++){
     const u=g[row][i];
     if(!u||u.hp>0)continue;
     const effects=survivalOptions(g,u,map);

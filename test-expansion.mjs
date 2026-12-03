@@ -6,8 +6,8 @@ import { canonicalId } from './objects.mjs';
 
 const cards=JSON.parse(readFileSync(new URL('./cards.json',import.meta.url),'utf8'));
 const map=new Map([...cards,...tokens].map(c=>[c.id,c]));
-assert.equal(cards.length,333);
-assert.equal(new Set(cards.map(c=>c.id)).size,333);
+assert.equal(cards.length,334);
+assert.equal(new Set(cards.map(c=>c.id)).size,334);
 assert.equal(cards.filter(c=>c.type==='wonder').length,9);
 assert.equal(canonicalId('Ч-007'),'С-056');
 assert.equal(canonicalId('Ч-009'),'С-059');
