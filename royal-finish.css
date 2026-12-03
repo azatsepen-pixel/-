@@ -92,3 +92,5 @@ body .attack-ready,body .power-ready{animation:ready-pulse 1.8s ease-in-out infi
 @media(prefers-reduced-motion:reduce){.attack-ready,.power-ready,.attack-target,.attack-trail{animation:none!important}}
 .fortified-slot{border-style:double!important;border-width:3px!important}
 .text-card{display:grid;place-content:center;min-height:2rem;padding:3px;text-align:center;line-height:1.15;overflow-wrap:anywhere}
+.controls .dragon-card{display:inline-flex;align-items:center;gap:5px;flex-direction:row-reverse}
+.dragon-card img{width:24px;height:30px;object-fit:contain;pointer-events:none}

@@ -22,9 +22,9 @@ function button(parent, text, action, className = '') {
 }
 function art(parent, id) {
   const card = byId.get(id);
-  if(card?.token || id==='З-058') return add(parent,'span',card.name,'text-card');
+  const illustratedToken=card?.token || id==='T-20';
   const img = add(parent,'img');
-  img.src = encodeURIComponent(id) + '.webp';
+  img.src = encodeURIComponent(id) + (illustratedToken || id==='З-058' ? '.jpg' : '.webp');
   img.alt = card?.name || id;
   img.draggable = false;
 }
@@ -443,7 +443,9 @@ function drawTable() {
   const controls = add(root,'div','','controls');
   if(state.dragon) {
     const legal = targets.has('-1:dragon:0');
-    const b = button(controls,'Дракон '+state.dragon.hp+'♥',() => legal ? hit('-1:dragon:0') : add(dialog('Древний дракон'),'p','ОЗ '+state.dragon.hp+' · Защита '+state.dragon.def));
+    const b = button(controls,'Дракон '+state.dragon.hp+'♥',() => legal ? hit('-1:dragon:0') : preview('T-20',{hp:state.dragon.hp,maxHp:24,def:state.dragon.def}),'dragon-card');
+    art(b,'T-20');
+    bindPreview(b,() => preview('T-20',{hp:state.dragon.hp,maxHp:24,def:state.dragon.def}));
     b.dataset.position='-1:dragon:0';
     b.classList.toggle('legal',legal);
   }
