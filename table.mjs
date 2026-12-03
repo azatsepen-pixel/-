@@ -11,7 +11,7 @@ import {clearTemporary} from './legacy.mjs';
 import {removeHandCard,settleForeignDiscards} from './card-state.mjs';
 import { sealed, payManaCards, hypnosisChoices } from './legacy.mjs';
 import { activeFace, recordFace, faithPrice } from './morgul.mjs';
-import { chambers, defender, destroyObject, hasObject, objectWard, preventDefeat, unitPlaced, unitPrice, vote, syncElderHealth, verdictBonus, objectChoices, resolveStartObject, boostedHeal, resourceLimit, micentiusKill } from './objects.mjs';
+import { chambers, defender, destroyObject, hasObject, preventDefeat, unitPlaced, unitPrice, vote, syncElderHealth, verdictBonus, objectChoices, resolveStartObject, boostedHeal, resourceLimit, micentiusKill } from './objects.mjs';
 import { protectedPair } from './identity.mjs';
 import {summon} from './tokens.mjs';
 import {extra,extraChoices,validateExtra,consumeCounteredSpell,prepareStart,extraStartChoices,resolveExtraStart,extraEnd,expire,backOnly,rulerChoices,magicLink,alinaForesightChoices,useAlina} from './extra.mjs';
@@ -145,10 +145,10 @@ function attack(r,p,b,map){
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
  const verdict=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?verdictBonus(g,Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0))):0;
  const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.hypnosis){delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u,v||building||{id:t.ruler});if(verdict)recordFace(g,'verdicts');
- if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-Math.max(rank(a,'Оберег'),objectWard(g,u,map))));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
-  if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){
+ if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-wardValue(g,u,map)));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
+  if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-wardValue(g,u,map));if(v.hp<=0){
     const revenge=Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(blessing=>blessing.revenge||0));
-    const damage=revenge?Math.max(0,revenge+2*Number(activeFace(enemy,'punisher'))-rank(a,'Оберег')):0;
+    const damage=revenge?Math.max(0,revenge+2*Number(activeFace(enemy,'punisher'))-wardValue(g,u,map)):0;
     const saves=survivalOptions(enemy,v,map);
     if(!saves.length)resolveAttackKill(g,u,damage,map);
     else if(saves.includes('decline'))v.deferredAttack={seat:r.players.indexOf(p),row:b.row,slot:b.slot,id:u.id,damage};
