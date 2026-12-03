@@ -1,3 +1,4 @@
+import {boostedHeal} from './objects.mjs';
 import {protectedPair} from './identity.mjs';
 import {summon,tokens} from './tokens.mjs';
 import {ability,rank} from './abilities.mjs';
@@ -11,6 +12,11 @@ export const thrallItems=new Set(['М-045','М-046','М-052','М-059','М-062'])
 export function namedPlacementChoices(r,p,map,source=p.game.namedPlacement){
   if(!source)return [];
   const g=p.game;
+  if(source.id==='М-076'||source.id==='Р-065'){
+    const choices=source.id==='М-076'?g.front.flatMap((u,slot)=>u?[]:[{kind:'namedPlacement',targetSlot:slot,label:'Призвать иллюзию · '+(slot+1)}]):
+      ['front','back'].flatMap(targetRow=>g[targetRow].flatMap((u,targetSlot)=>u&&u.hp>0&&!sealed(u)&&u.hp<u.maxHp&&(targetRow!==source.row||targetSlot!==source.slot)?[{kind:'namedPlacement',targetRow,targetSlot,label:'Исцелить · '+map.get(u.id).name}]:[]));
+    return choices.length?[...choices,{kind:'namedPlacement',mode:'skip',label:'Пропустить'}]:[];
+  }
   if(source.effect==='greatSummon'){
     if(g.mana<2)return [];
     const creatures=source.id==='Р-045'?[5,8]:[7,6];
@@ -55,12 +61,18 @@ export function beginNamedPlacement(r,p,c,row,slot,map){
   if(['Р-045','Р-046'].includes(c.id))source.effect='greatSummon';
   else if(rank(c.ability,'Устрашение'))source.effect='intimidation';
   else if(rank(c.ability,'Подавление'))source.effect='suppression';
-  else if(!['Ю-049','М-060','М-061'].includes(c.id))return;
+  else if(!['Ю-049','М-060','М-061','М-076','Р-065'].includes(c.id))return;
   if(namedPlacementChoices(r,p,map,source).length)p.game.namedPlacement=source;
 }
 export function finishNamedPlacement(r,p,b,map){
   const g=p.game,source=g.namedPlacement;
   delete g.namedPlacement;
+  if(source.id==='М-076'||source.id==='Р-065'){
+    if(b.mode==='skip')return;
+    if(source.id==='М-076')summon(g,map,11,r.round,'front',b.targetSlot);
+    else boostedHeal(g,g[b.targetRow][b.targetSlot],1);
+    return;
+  }
   if(source.effect==='greatSummon'){
     if(b.mode==='skip')return;
     const [n,row,slot]=b.mode.split(':');

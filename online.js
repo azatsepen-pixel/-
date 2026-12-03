@@ -24,7 +24,7 @@ function art(parent, id) {
   const card = byId.get(id);
   const illustratedToken=card?.token || id==='T-20';
   const img = add(parent,'img');
-  img.src = encodeURIComponent(id) + (illustratedToken || id==='З-058' ? '.jpg' : '.webp');
+  img.src = encodeURIComponent(id) + (illustratedToken || card?.neutral || id==='З-058' ? '.jpg' : '.webp');
   img.alt = card?.name || id;
   img.draggable = false;
 }

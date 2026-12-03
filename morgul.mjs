@@ -16,7 +16,7 @@ const label = new Map(faces.map(([key,name])=>[key,name]));
 export const faceName=key=>label.get(key);
 const units = g => [...g.front,...g.back].filter(u=>u&&!sealed(u));
 
-export const isMorgulServant = id => ['Ю-035','Ю-046'].includes(id) ||
+export const isMorgulServant = id => ['Ю-035','Ю-046','Р-074'].includes(id) ||
   /^Р-0(?:0[1-4]|2[1-6]|3[7-9]|4[0-2])$/.test(id);
 export const activeFace = (g,key) => g.ruler==='П-008' && g.morgul?.active===key;
 export function recordFace(g,key,amount=1){

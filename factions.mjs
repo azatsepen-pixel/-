@@ -22,7 +22,7 @@ const permittedFactions = {
 
 export function canInclude(card, ruler) {
   if (!card || card.rarity == null || /^[ПД]-/.test(card.id)) return false;
-  if (!ruler || card.id.startsWith('С-')) return true;
+  if (card.neutral || !ruler || card.id.startsWith('С-')) return true;
   const isUnit = /^\d+\/\d+\/\d+\/\d+$/.test(card.stats);
   if (ruler === 'П-005') {
     return groups.sea.includes(card.id) || (card.id.startsWith('М-') && !isUnit);

@@ -124,6 +124,7 @@ for(const c of cards){
  if(c.id==='С-009')g.deck.push('Ю-017');
  if(c.id==='С-021')g.front=[unit('Ю-001'),unit('Ю-003'),unit('Ю-020'),null];
  if(['С-023','С-041','С-052'].includes(c.id))r.pacts=[{a:0,b:1,expires:r.round+1}];
+ if(c.neutral){g.front[0]=unit('Ю-001',1);g.front[0].burn=1;g.front[0].poison=1;r.players[1].game.front[0]=unit('Ю-001');r.players[1].game.front[1]=unit('Ю-001');}
  const o=options(r,p,map);
  const choices=[...o.plays[0].map(value=>({kind:'play',value})),...o.extra[0],...o.events[0].map(b=>({kind:'event',...b}))];
  let exercised=false,error='';
@@ -139,7 +140,7 @@ for(const c of cards){
  overview.push({id:c.id,name:c.name,type:c.type??c.id.split('-')[0],choices:choices.length,exercised,error});
 }
 const result={verdicts,overview};
-assert.equal(overview.filter(x=>x.exercised).length,321);
+assert.equal(overview.filter(x=>x.exercised).length,381);
 assert.deepEqual(verdicts.filter(x=>!x.passed),[]);
 console.log(JSON.stringify({
  checks:verdicts.length,failed:verdicts.filter(x=>!x.passed),

@@ -41,7 +41,7 @@ export const objectWard = (g, u, map) => Math.max(
   hasObject(g, 'З-053') && map.get(u.id)?.rarity >= 4 ? 2 : 0,
 );
 export const barrier = (g, row) => hasObject(g, 'З-050') && ['ruler','back'].includes(row) ? 2 : 0;
-export const loyalty = (g, u, row) => (thrallLevel(u)>=3) || (sins.has(u.id)&&sinTier(g)>=6) || (g.ruler==='П-002'&&races(g)>=7) || (g.redaniaSide==='royal' && royalRedania.has(u.id)) || (g.round<(g.descentUntil??0)&&isMorgulServant(u.id)) || u.revivedByMalkarion&&units(g).some(v=>v.id==='Ю-062') || groveProtects(g, u) || (row === 'front' && hasObject(g, 'С-053'));
+export const loyalty = (g, u, row) => (u.blessings??[]).some(b=>b.loyalty) || (thrallLevel(u)>=3) || (sins.has(u.id)&&sinTier(g)>=6) || (g.ruler==='П-002'&&races(g)>=7) || (g.redaniaSide==='royal' && royalRedania.has(u.id)) || (g.round<(g.descentUntil??0)&&isMorgulServant(u.id)) || u.revivedByMalkarion&&units(g).some(v=>v.id==='Ю-062') || groveProtects(g, u) || (row === 'front' && hasObject(g, 'С-053'));
 
 export function objectStats(g, u, row, round, map, bonuses) {
   const has = id => hasObject(g, id);
@@ -59,7 +59,7 @@ export function objectStats(g, u, row, round, map, bonuses) {
   if(namedArchers.has(u.id)&&has('З-003'))add(title('З-003'),1);
   if(royalRedania.has(u.id)&&has('С-016'))add(title('С-016'),0,1);
   const ruler=map.get(g.ruler)?.name;
-  if(g.ruler==='П-001'&&['Ю-035','Ю-036'].includes(u.id))add(ruler,0,1);
+  if(g.ruler==='П-001'&&['Ю-035','Ю-036','Р-072'].includes(u.id))add(ruler,0,1);
   if(sins.has(u.id)){const tier=sinTier(g);add('Семь Грехов',Number(tier>=2),Number(tier>=3));}
   if(rebels.has(u.id))add('Восстание',Math.max(0,...units(g).filter(v=>v!==u&&rebels.has(v.id)).map(v=>rank(ability(v,map),'Восстание'))));
   if(g.ruler==='П-002'){const n=races(g);add(ruler,Number(n>=2)+Number(n>=4),Number(n>=3)+Number(n>=6));}
@@ -440,7 +440,7 @@ export function damageRuler(g,amount,r,traits){
 
 
 
-export const isAliteliServant=id=>['Ю-036','Ю-047','Р-009','Р-010','Р-012','Р-013','Р-014','Р-015','Р-030','Р-031','Р-032','Р-033','Р-044','Р-045','Р-046','Р-053','Р-061'].includes(id);
+export const isAliteliServant=id=>['Ю-036','Ю-047','Р-009','Р-010','Р-012','Р-013','Р-014','Р-015','Р-030','Р-031','Р-032','Р-033','Р-044','Р-045','Р-046','Р-053','Р-061','Р-073'].includes(id);
 
 
 
