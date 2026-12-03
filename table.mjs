@@ -124,11 +124,20 @@ function continueTurn(r,p,map) {
 }
 function advance(r,map){let alive=r.players.filter(p=>p.game.hp>0);if(alive.length<=1){r.phase='finished';return;}do{r.turn++;if(r.turn===r.players.length){r.log=[];r.turn=0;r.round++;dragonRoundEnd(r,map);cleanPacts(r);tradeRound(r);for(const p of r.players)p.game.round=r.round;expire(r)}}while(r.players[r.turn].game.hp<=0);r.phase='income';}
 
+function recordAttack(r,p,b,unit,target){
+ const animation={sequence:(r.attackSequence??0)+1,
+  source:r.players.indexOf(p)+':'+b.row+':'+b.slot,
+  destination:b.target+':'+b.targetRow+':'+b.targetSlot,
+  sourceId:unit.id,targetId:target?.id};
+ r.attackSequence=animation.sequence;
+ (r.attackAnimations??=[]).push(animation);
+ if(r.attackAnimations.length>24)r.attackAnimations.shift();
+}
 function attack(r,p,b,map){
- if(b.targetRow==='dragon'){const {g,u,a,ranged}=attackCheck(r,p,b,map);u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));damageDragon(r,p,Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk-Math.max(0,r.dragon.def-pierce)));return;}
+ if(b.targetRow==='dragon'){const {g,u,a,ranged}=attackCheck(r,p,b,map);u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u);const pierce=rank(a,'Пробитие')+(ranged?0:rank(a,'Фехтование'));damageDragon(r,p,Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk-Math.max(0,r.dragon.def-pierce)));return;}
  const {g,t,u,a,ranged,enemy,v,def,building}=attackCheck(r,p,b,map);
  const verdict=v&&/Вероломство|Неподконтрольность/.test(map.get(v.id).ability)?verdictBonus(g,Math.max(rank(a,'Приговор'),...(u.blessings||[]).map(b=>b.verdict||0))):0;
- const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;if(verdict)recordFace(g,'verdicts');
+ const pierce=(u.id==='Ю-057'?3:0) +Math.max(rank(a,'Пробитие'),...(u.blessings??[]).map(b=>b.pierce??0))+(ranged?0:rank(a,'Фехтование'));const damage=Math.max(1,stats(g,u,b.row,b.slot,r.round,map).atk+pactBonus(r,r.players.indexOf(p),b.target)+verdict+(v&&royalRedania.has(v.id)?rank(a,'Мятеж'):0)+(v&&g.betrayalTarget===b.target?2:0)-Math.max(0,def-pierce));u.used=true;u.acted=true;if(u.frozen||u.hypnosis){delete u.frozen;delete u.hypnosis;return;}u.attacked=true;recordAttack(r,p,b,u,v||building||{id:t.ruler});if(verdict)recordFace(g,'verdicts');
  if(building){building.hp-=damage;if(!ranged&&!/Полёт/.test(a))hurt(u,Math.max(0,rank(map.get(building.id).ability,'Шипы')-Math.max(rank(a,'Оберег'),objectWard(g,u,map))));if(building.hp<=0)destroyObject(enemy,b.targetSlot,r);sweep(g,map);}else if(v){hurt(v,damage);onHit(u,v,map,enemy);
   if(u.id==='Ю-061'&&(u.rage??0)>=3&&!r.players.some(x=>x.game.hp>0&&[...x.game.front,...x.game.back].some(w=>w?.id==='Ю-049'&&w.hp>0))){for(const i of [b.targetSlot-1,b.targetSlot+1]){const neighbor=enemy[b.targetRow][i];if(neighbor&&!sealed(neighbor))hurt(neighbor,Math.max(0,2-wardValue(enemy,neighbor,map)));}}const va=ability(v,map)+" "+(v.equipment||[]).map(id=>map.get(id).ability).join(" ");const counter=rank(va,'Контратака')+(ranged?0:rank(va,'Шипы'));u.hp-=Math.max(0,counter-Math.max(rank(a,'Оберег'),objectWard(g,u,map)));if(v.hp<=0){
     const revenge=Math.max(rank(va,'Возмездие'),...(v.blessings||[]).map(blessing=>blessing.revenge||0));

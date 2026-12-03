@@ -296,6 +296,46 @@ function drawHand() {
   markHand();
   hand.scrollLeft = scroll;
 }
+
+let attackSequence=0, attackQueue=[], animating=false;
+function animateAttacks(data, sameRoom){
+ if(!sameRoom){
+   attackSequence=data.at(-1)?.sequence??0;
+   attackQueue=[];
+   return;
+ }
+ for(const entry of data)if(entry.sequence>attackSequence)attackQueue.push(entry);
+ attackSequence=Math.max(attackSequence,data.at(-1)?.sequence??0);
+ attackQueue=attackQueue.slice(-12);
+ if(!animating)playNextAttack();
+}
+function playNextAttack(){
+ const hit=attackQueue.shift();
+ if(!hit){animating=false;return;}
+ animating=true;
+ const source=document.querySelector('[data-position="'+hit.source+'"]');
+ const destination=document.querySelector('[data-position="'+hit.destination+'"]');
+ const overlay=add(document.body,'div','','attack-overlay');
+ const caption=add(overlay,'div',(byId.get(hit.sourceId)?.name||'Атакующий')+' → '+(byId.get(hit.targetId)?.name||'Древний дракон'),'attack-caption');
+ caption.setAttribute('role','status');
+ if(source&&destination){
+   const from=source.getBoundingClientRect(),to=destination.getBoundingClientRect();
+   function marker(rect,className){
+     const e=add(overlay,'div','',className);
+     Object.assign(e.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'});
+   }
+   marker(from,'attack-source');
+   marker(to,'attack-target');
+   const x=to.left+to.width/2-from.left-from.width/2;
+   const y=to.top+to.height/2-from.top-from.height/2;
+   const trail=add(overlay,'div','','attack-trail');
+   Object.assign(trail.style,{left:from.left+from.width/2+'px',top:from.top+from.height/2+'px',width:Math.hypot(x,y)+'px',transform:'rotate('+Math.atan2(y,x)+'rad)'});
+ }
+ setTimeout(()=>{overlay.remove();playNextAttack();},520);
+}
+function unitPowers(row,slot){
+ if(!['battle','startEffects','endEffects'].includes(state.phase))return []; return (state.options?.special||[]).filter(choice=>choice.row===row&&choice.slot===slot);
+}
 function drawPlayer(parent, index, targets) {
   const player = state.players[index];
   const own = index === state.me;
@@ -313,6 +353,7 @@ function drawPlayer(parent, index, targets) {
       add(b,'span','♥ '+building.hp,'unit-stats');
       bindPreview(b,() => preview(building.id,building));
     }
+    b.dataset.position=key;
     b.classList.toggle('legal',targets.has(key));
   }
   const ranks = add(board,'div','','ranks');
@@ -322,17 +363,27 @@ function drawPlayer(parent, index, targets) {
     rank.setAttribute('aria-label',label);
     for(const [slot,unit] of (player[row] || []).entries()) {
       const key = index+':'+row+':'+slot;
+      const canAttack=own&&active()&&!!state.options?.attacks?.[row+':'+slot]?.length;
+      const powers=own ? unitPowers(row,slot) : [];
+      function inspectUnit(){
+        preview(unit.id,unit);
+        if(powers.length) renderChoices(add(dialog-body,'div','','choice-list'),powers.map(data=>({action:'extra',data})));
+      }
       const b = button(rank,unit ? '' : (row === 'front' ? 'Перед.' : 'Задн.'),() => {
         if(targets.has(key)) {
           if(attacker) hit(key);
           else playAt(selected,key);
-        } else if(active() && own && unit && state.options.attacks?.[row+':'+slot]?.length) {
+        } else if(canAttack) {
           attacker = {row,slot};
           selected = null;
           drawTable();
           markHand();
-        } else if(unit) preview(unit.id,unit);
+        } else if(unit) {
+          inspectUnit();
+          if(powers.length) renderChoices(add($('dialog-body'),'div','','choice-list'),powers.map(data=>({action:'extra',data})));
+        }
       },'slot');
+      b.dataset.position=key;
       b.classList.toggle('legal',targets.has(key));
       b.setAttribute('aria-label',label+' · '+(slot+1)+(unit?' · '+byId.get(unit.id)?.name:''));
       b.classList.toggle('occupied',!!unit);
@@ -340,8 +391,15 @@ function drawPlayer(parent, index, targets) {
       b.classList.toggle('chosen',own && attacker?.row === row && attacker.slot === slot);
       if(unit) {
         art(b,unit.id);
+        if(canAttack||powers.length){
+          b.classList.add(canAttack?'attack-ready':'power-ready');
+          const badges=add(b,'span','','ready-badges');
+          if(canAttack) add(badges,'span','⚔','attack-badge').title='Доступна атака';
+          if(powers.length) add(badges,'span','✦','power-badge').title='Доступна способность';
+          b.setAttribute('aria-label',b.getAttribute('aria-label')+(canAttack?' · доступна атака':'')+(powers.length?' · доступна способность':''));
+        }
         add(b,'span',unit.atk+'⚔ '+unit.hp+'♥ '+unit.def+'⛨','unit-stats');
-        bindPreview(b,() => preview(unit.id,unit));
+        bindPreview(b,inspectUnit);
       }
     }
   }
@@ -350,6 +408,8 @@ function drawPlayer(parent, index, targets) {
   name.title = player.name+(own ? ' · Вы' : '');
   const key = index+':ruler:0';
   const b = button(ruler,'',() => attacker && targets.has(key) ? hit(key) : preview(player.ruler,undefined,undefined,player),'ruler');
+  b.dataset.position=key;
+  b.classList.toggle('power-ready',own&&!!state.options?.ruler?.enabled);
   b.setAttribute('aria-label',rulerName(player)+' · ОЗ '+player.hp+' · Защита '+player.rulerDefense);
   b.classList.toggle('legal',targets.has(key));
   art(b,player.ruler);
@@ -381,6 +441,7 @@ function drawTable() {
   if(state.dragon) {
     const legal = targets.has('-1:dragon:0');
     const b = button(controls,'Дракон '+state.dragon.hp+'♥',() => legal ? hit('-1:dragon:0') : add(dialog('Древний дракон'),'p','ОЗ '+state.dragon.hp+' · Защита '+state.dragon.def));
+    b.dataset.position='-1:dragon:0';
     b.classList.toggle('legal',legal);
   }
   if(phase === 'income' && state.turn === me) {
@@ -410,6 +471,7 @@ function draw(s) {
     selected = attacker = null;
     if($('inspect').open) $('inspect').close();
   }
+  const sameRoom=state?.code===s.code;
   state = s;
   snapshot = next;
   for(const card of s.tokens || []) byId.set(card.id,card);
@@ -448,6 +510,7 @@ function draw(s) {
   }
   drawTable();
   drawHand();
+  animateAttacks(s.attackAnimations||[],sameRoom);
 }
 async function act(action, data = {}) {
   if(leaving || busy || (action === 'state' && holding)) return;
