@@ -54,6 +54,12 @@ dialog{color:var(--ink);background:#29231b;border:1px solid var(--gold);border-r
  .playing #room-head .book-button,#my-resources{order:1}
  #my-resources .resource{padding:3px 4px;gap:2px}
 }
+.action-card-list{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+.action-card-art{display:flex;justify-content:center;gap:3px}
+.action-card-art img{min-width:0;flex:1 1 0;width:0;height:clamp(60px,16dvh,120px)}
+#dice-results{position:fixed;z-index:25;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;display:grid;gap:4px;pointer-events:none}
+.dice-row{display:flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--gold);border-radius:6px;background:var(--panel);color:var(--ink);font-size:.85rem}
+.dice-row img{width:28px;height:38px;object-fit:contain}
 </style><link rel="stylesheet" href="royal-finish.css">
 </head>
 <body>
@@ -90,6 +96,7 @@ dialog{color:var(--ink);background:#29231b;border:1px solid var(--gold);border-r
 <div id="card-bar"><button id="discard" class="pile" hidden></button><div id="hand" aria-label="Карты в руке"></div><button id="deck" class="pile" aria-label="Колода · удерживайте для просмотра или нажмите пробел" hidden></button></div>
 <button id="confirm">Утвердить руку</button>
 </main>
+<aside id="dice-results" aria-live="polite" hidden></aside>
 <dialog id="inspect"><button id="dialog-close" aria-label="Закрыть">×</button><div id="dialog-body"></div></dialog>
 <script type="module" src="theme.js"></script>
 <script type="module" src="online.js"></script>

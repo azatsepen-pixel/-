@@ -1,3 +1,5 @@
+import {monsters, rebels, royalRedania} from './factions.mjs';
+import {rollD6} from './dice.mjs';
 import {markUnitOwnership} from './card-state.mjs';
 import {resolvePact,endPact} from './diplomacy.mjs';
 import {backOnly} from './extra.mjs';
@@ -17,8 +19,6 @@ const army=g=>rows.flatMap(row=>g[row].flatMap((u,slot)=>u&&!sealed(u)?[{u,row,s
 const gain=(g,key,n)=>g[key]=Math.max(0,Math.min(key==='mana'&&army(g).some(({u})=>u.equipment?.includes('М-063'))?20:10,g[key]+n));
 const countFree=g=>rows.some(row=>g[row].some(u=>!u));
 const wildlife=[14,15,16,17,18,19];
-const areCreatures=id=>['Ю-014','Ю-015','Ю-016','Ю-033','Ю-034','Ю-043','Ю-044','Ю-045','Ю-056','Ю-059','Ю-060',
-  ...wildlife.map(n=>'T-'+n)].includes(id);
 const mark=(u,fields)=>(u.blessings??=[]).push(fields);
 const players=(r,p)=>r.players.flatMap((x,target)=>x.game.hp>0&&
   !protectedPair(r,r.players.indexOf(p),target)?[{x,target}]:[]);
@@ -59,13 +59,14 @@ export function greaterEventChoices(r,p,c,map){
       const ids=[...new Set(g.deck.filter(id=>c.id==='С-050'?conclave(map.get(id)):['М-016','М-033','М-048'].includes(id)))];
       return lists(ids).map(ids=>({mode:ids.join(','),label:ids.length?'Найти: '+ids.map(id=>map.get(id).name).join(', '):'Без поиска'}));
     }
-    case 'С-051':return countFree(g)?options():[];
+    case 'С-051':return countFree(g)?options('Бросить 2 кубика'):[];
     case 'С-064':return r.dragon?[]:options('Начать войну с драконом');
-    case 'С-058':case 'С-061':case 'С-062':case 'С-063':return options();
+    case 'С-058':return options('Бросить кубик');
+    case 'С-061':case 'С-062':case 'С-063':return options();
     default:return [];
   }
 }
-const redania={royal:new Set(['Ю-006','Ю-026']),rebel:new Set(['Ю-027','Ю-039','Ю-054'])};
+const redania={royal:royalRedania,rebel:rebels};
 export function resolveGreaterEvent(r,p,b,c,map){
   const g=p.game,expires=r.round+3,sidePlayers=players(r,p);
   switch(c.id){
@@ -100,16 +101,15 @@ export function resolveGreaterEvent(r,p,b,c,map){
       break;
     case 'С-050':takeFromDeck(g,b.mode.split(',').filter(Boolean));g.conclaveUntil=expires;break;
     case 'С-051':
-      for(let i=0;i<2;i++)summon(g,map,wildlife[randomInt(6)],r.round);
-      for(const {u} of army(g))if(areCreatures(u.id)){u.hp+=2;u.maxHp+=2;mark(u,{atk:2,hpBonus:2,expires});}
+      for(let i=0;i<2;i++)summon(g,map,wildlife[rollD6(r,c.name,wildlife.map(n=>'T-'+n))-1],r.round);
+      for(const {u} of army(g))if(monsters.has(u.id)){u.hp+=2;u.maxHp+=2;mark(u,{atk:2,hpBonus:2,expires});}
       break;
     case 'С-057':
       for(const {x} of sidePlayers){for(const {u} of army(x.game))u.hp-=2;objectDamage(x.game,map,2);}
       for(const {x} of sidePlayers){sweep(x.game,map);cleanObjects(x.game,r);}
       gain(g,'mana',4);takeFromDeck(g,b.mode.split(',').filter(Boolean));g.maharitUntil=expires;break;
     case 'С-058':{
-      const roll=randomInt(1,7);
-      r.log.push('Буря · D6: '+roll);
+      const roll=rollD6(r,c.name);
       const elemental=u=>/^T-(?:[1-9])$/.test(u.id);
       if(roll===1||roll===6){
         for(const {x} of sidePlayers)for(const {u} of army(x.game))if(x!==p||!elemental(u))u.hp-=4;

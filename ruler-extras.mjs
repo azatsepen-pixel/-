@@ -1,3 +1,4 @@
+import {nilfgaard} from './factions.mjs';
 import {protectedPair} from './identity.mjs';
 import {directMagic,takeFromDeck} from './legacy.mjs';
 import {sweep} from './abilities.mjs';
@@ -6,7 +7,7 @@ import {raceOf} from './identity.mjs';
 const rows=['front','back'];
 const army=g=>rows.flatMap(row=>g[row].filter(Boolean));
 export const isSin=id=>['Ю-049','Ю-050','Ю-051','Ю-052','Ю-053','Ю-061','М-058'].includes(id);
-export const empireUnit=id=>['Ю-004','Ю-005','Ю-024','Ю-025','Ю-038','Ю-055','Ю-058','М-003'].includes(id);
+export const empireUnit=id=>nilfgaard.has(id);
 export const brokelonUnit=id=>['dryad','ent'].includes(raceOf(id));
 const gain=(g,k,n)=>g[k]=Math.min(10,g[k]+n);
 function pairs(items){

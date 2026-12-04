@@ -1,3 +1,6 @@
+import { nilfgaard, royalRedania, rebels, monsters as creatures } from './factions.mjs';
+import { rollD6 } from './dice.mjs';
+export { royalRedania, rebels } from './factions.mjs';
 import {discardOwnedUnit} from './card-state.mjs';
 import {sinTier,thrallLevel} from './passive-groups.mjs';
 import {ability,rank} from './abilities.mjs';
@@ -13,7 +16,7 @@ export const canonicalId = id => aliases.get(id) ?? id;
 export const permanent = c => c?.type === 'building' || c?.type === 'wonder';
 export const objects = g => (g.buildings ?? []).filter(Boolean);
 export const hasObject = (g, id) => objects(g).some(z => z.id === id);
-export const defender = (z, map) => map.get(z.id)?.type === 'building' && /Защитник/.test(map.get(z.id).ability);
+export const defender = (z, map) => map.get(z.id)?.type === 'building' && /(?<!\p{L})Защитник(?!\p{L})/u.test(map.get(z.id).ability);
 export const chambers = (g, map) => objects(g).some(z => map.get(z.id)?.type === 'building' && /Покои правителя/.test(map.get(z.id).ability));
 const defenders = (g, map) => objects(g).filter(z => defender(z, map)).length;
 const units = g => ['front', 'back'].flatMap(row => (g[row]??[]).filter(u=>u&&!sealed(u)));
@@ -24,12 +27,8 @@ const gain = (g, k, n) => g[k] = Math.min(resourceLimit(g,k), (g[k] ?? 0) + n);
 const heal = (u, n) => u.hp = Math.min(u.maxHp, u.hp + n);
 const inHand = (g, id) => { if (id) (g.hand.length < 10 ? g.hand : g.discard).push(id); };
 export const groveProtects = (g, u) => hasObject(g, 'С-056') && ['dryad', 'ent'].includes(raceOf(u.id));
-const nilfgaard = new Set(['Ю-004','Ю-005','Ю-024','Ю-025','Ю-038','Ю-055','Ю-058','М-003']);
 const namedArchers = new Set(['Ю-003','Ю-012']);
 const namedCavalry = new Set(['Ю-038']);
-export const royalRedania = new Set(['Ю-006','Ю-026']);
-export const rebels = new Set(['Ю-027','Ю-039','Ю-054']);
-const creatures = new Set(['Ю-014','Ю-015','Ю-016','Ю-033','Ю-034','Ю-043','Ю-044','Ю-045','Ю-056','Ю-059','Ю-060','T-14','T-15','T-16','T-17','T-18','T-19','T-20','T-21','T-22']);
 const sins = new Set(['Ю-049','Ю-050','Ю-051','Ю-052','Ю-053','Ю-061','М-058']);
 const conclave = c => /(?:^|[, .])Конклав(?:[., ]|$)/.test(c?.ability ?? '');
 const elder = id => ['Ю-063','М-057'].includes(id);
@@ -303,8 +302,7 @@ export function resolveStartObject(r,g,slot,map) {
     if (z.id === 'Ч-004' && !odd) for (const u of everyone.filter(u=>raceOf(u.id)==='fish')) boostedHeal(g,u,1);
     if (z.id === 'З-057') heal(z,2);
     if (z.id === 'С-059') {
-      const roll = randomInt(1,7);
-      r.log.push('Аномалия Махакама · D6: '+roll);
+      const roll = rollD6(r,'Аномалия Махакама',[null,null,'T-15']);
       if (roll===1) for (const u of everyone) u.hp-=2;
       if (roll===2) g.mana=Math.max(0,g.mana-3);
       if (roll===3) summon(g,map,15,r.round);
@@ -312,8 +310,10 @@ export function resolveStartObject(r,g,slot,map) {
       if (roll===5) gain(g,'mana',4);
       if (roll===6) {
         const eligible = g.deck.flatMap((id,i)=>/артефакт/i.test(map.get(id)?.stats ?? '') || ['М-016','М-033','М-048'].includes(id) ? [i] : []);
-        if (eligible.length === 1) inHand(g,g.deck.splice(eligible[0],1)[0]);
-        if (eligible.length > 1) z.pendingArtifact = true;
+        if (eligible.length) {
+          const [id] = g.deck.splice(eligible[randomInt(eligible.length)],1);
+          inHand(g,id);
+        }
       }
     }
     z.starts = (z.starts ?? 0)+1;

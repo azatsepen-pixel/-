@@ -1,3 +1,4 @@
+import {raceName} from './identity.mjs';
 import {activeDeckId,listDecks,selectDeck,starterDeck,starterPlans} from './decks.mjs';
 const $ = id => document.getElementById(id);
 const resources = {gold:'Золото', mana:'Мана', faith:'Вера', influence:'Влияние'};
@@ -120,6 +121,8 @@ function preview(id, unit, player) {
   const grid = add(body,'div','','preview');
   art(grid,id);
   const detail = add(grid,'article');
+  const race = raceName(id);
+  if(race) add(detail,'p','Раса · '+race);
   add(detail,'h3','Активные и пассивные способности');
   add(detail,'p',card.ability || 'Без способностей');
   if(player) {
@@ -275,7 +278,8 @@ function useMenu(title, slots, effects, index, confirmUse = false) {
   const body = dialog(title);
   if(slots.length) button(body,'Выбрать ячейку',() => { $('inspect').close(); selectSlot(index); });
   if(confirmUse && effects.length === 1) {
-    button(body,'Использовать',() => choose(effects[0]));
+    const label = effects[0].data.label;
+    button(body,/^Бросить/.test(label) ? label : 'Использовать',() => choose(effects[0]));
   } else if(confirmUse && effects.length > 1) {
     button(body,'Использовать',event => {
       event.currentTarget.remove();
@@ -289,7 +293,7 @@ function tapHand(id,index) {
   const {slots,effects} = cardActions(index);
   attacker = null;
   if(!slots.length && !effects.length) return;
-  if(requiresUse(id)) { useMenu(byId.get(id).name,slots,effects,index,true); return; }
+  if(requiresUse(id) || effects.some(({data}) => /^Бросить/.test(data.label)) || id === 'С-002') { useMenu(byId.get(id).name,slots,effects,index,true); return; }
   if(slots.length && !effects.length) {
     if(slots.length === 1) playAt(index,slots[0]);
     else if(selected === index) { selected = null; drawTable(); markHand(); }
@@ -306,7 +310,7 @@ function execute(choice) {
   act(choice.action,choice.data);
 }
 function choose(choice) {
-  const {orderCards,...data} = choice.data;
+  const {orderCards,images,search,...data} = choice.data;
   if(!orderCards || !orderCards.length) {
     execute({action:choice.action,data:orderCards ? {...data,mode:''} : data});
     return;
@@ -348,8 +352,73 @@ function choose(choice) {
   }
   update();
 }
+function searchPicker(choices) {
+  const body = dialog('Выберите карты');
+  const hint = add(body,'p','','order-hint');
+  const grid = add(body,'div','','card-list');
+  const controls = add(body,'div','','order-controls');
+  const selectedCards = [];
+  button(controls,'Сбросить выбор',() => { selectedCards.length = 0; drawChoices(); });
+  const confirm = button(controls,'Подтвердить',() => choose(matchingChoice));
+  let matchingChoice;
+  function remaining(cards) {
+    const rest = [...cards];
+    for(const id of selectedCards) {
+      const index = rest.indexOf(id);
+      if(index === -1) return;
+      rest.splice(index,1);
+    }
+    return rest;
+  }
+  function drawChoices() {
+    const next = new Set();
+    matchingChoice = undefined;
+    for(const choice of choices) {
+      const rest = remaining(choice.data.search.cards);
+      if(rest?.length === 0) matchingChoice = choice;
+      for(const id of rest || []) next.add(id);
+    }
+    hint.textContent = selectedCards.length
+      ? 'Выбрано: '+selectedCards.map(id=>byId.get(id)?.name || id).join(', ')
+      : 'Нажмите на карты, которые хотите взять.';
+    confirm.disabled = !matchingChoice;
+    grid.replaceChildren();
+    for(const id of next) {
+      const tile = button(grid,'',() => { selectedCards.push(id); drawChoices(); },'order-card');
+      art(tile,id);
+      add(tile,'span',byId.get(id)?.name || id);
+    }
+  }
+  drawChoices();
+}
 function renderChoices(parent, choices) {
-  for(const choice of choices) button(parent,choice.data.label,() => choose(choice));
+  const searches = new Map();
+  for(const choice of choices) {
+    const search = choice.data.search;
+    if(!search) continue;
+    if(!searches.has(search.group)) searches.set(search.group,[]);
+    searches.get(search.group).push(choice);
+  }
+  for(const group of searches.values()) {
+    if(!group.some(choice=>choice.data.search.cards.length > 1)) continue;
+    const label = searches.size > 1 ? group[0].data.label.split(' · ').slice(0,2).join(' · ') : 'Выбрать карты';
+    button(parent,label,() => searchPicker(group));
+    choices = choices.filter(choice=>!group.includes(choice));
+  }
+  const illustrated = choices.filter(({data})=>data.images?.length);
+  if(illustrated.length) {
+    const grid = add(parent,'div','','card-list action-card-list');
+    for(const choice of illustrated) {
+      const {data} = choice;
+      const tile = button(grid,'',() => choose(choice),'order-card action-card');
+      const images = add(tile,'span','','action-card-art');
+      for(const id of data.images) art(images,id);
+      add(tile,'span',data.label);
+    }
+  }
+  for(const choice of choices) {
+    if(!choice.data.images?.length) button(parent,choice.data.label,() => choose(choice));
+  }
 }
 function markHand() {
   [...$('hand').children].forEach((card,i) => card.classList.toggle('chosen',i === selected));
@@ -521,7 +590,7 @@ function drawTable() {
   }
   const choices = (options.special || []).map(data => ({action:'extra',data}));
   if(options.ruler?.enabled) button(controls,'Способность правителя',() => act('ruler'));
-  if(choices.length === 1) renderChoices(controls,choices);
+  if(choices.length === 1) button(controls,choices[0].data.label,() => choose(choices[0]));
   else if(choices.length) button(controls,'Действия · '+choices.length,() => {
     renderChoices(add(dialog('Доступные действия'),'div','','choice-list'),choices);
   });
@@ -562,6 +631,19 @@ function openDeck() {
     bindPreview(tile,() => preview(id));
   }
 }
+let diceTimer;
+function showRolls(rolls) {
+  const panel = $('dice-results');
+  panel.replaceChildren();
+  for(const {source,value,card} of rolls) {
+    const row = add(panel,'div','','dice-row');
+    if(card && byId.has(card)) art(row,card);
+    add(row,'span',source+' · 🎲 '+value+(card && byId.has(card) ? ' · '+byId.get(card).name : ''));
+  }
+  panel.hidden = false;
+  clearTimeout(diceTimer);
+  diceTimer = setTimeout(() => { panel.hidden = true; },3200);
+}
 function draw(s) {
   const next = JSON.stringify(s);
   if(snapshot === next) return;
@@ -570,6 +652,7 @@ function draw(s) {
     if($('inspect').open) $('inspect').close();
   }
   const sameRoom=state?.code===s.code;
+  const lastRoll = sameRoom ? state.diceResults?.at(-1)?.sequence ?? 0 : Infinity;
   state = s;
   snapshot = next;
   for(const card of s.tokens || []) byId.set(card.id,card);
@@ -611,6 +694,8 @@ function draw(s) {
       }
     };
   }
+  const rolls = (s.diceResults || []).filter(roll=>roll.sequence>lastRoll);
+  if(rolls.length) showRolls(rolls);
   drawTable();
   drawHand();
   animateAttacks(s.attackAnimations||[],sameRoom);
