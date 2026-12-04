@@ -5,7 +5,17 @@ const phaseNames = {lobby:'Ожидание игроков',mulligan:'Старт
 const cards = await fetch('cards.json').then(response => response.json());
 const byId = new Map(cards.map(card => [card.id,card]));
 let session = JSON.parse(sessionStorage.getItem('kk-session') || 'null');
-let state, snapshot, leaving = false, busy = false, selected = null, attacker = null, holding = false;
+const resourceIcons = {gold:'🪙',mana:'✦',faith:'☀',influence:'♛'};
+let state, snapshot, leaving = false, busy = false, selected = null, attacker = null;
+let pendingAction;
+const pressedPointers = new Set();
+document.addEventListener('pointerdown',event => {
+  if(event.target.closest('button')) pressedPointers.add(event.pointerId);
+},true);
+for(const type of ['pointerup','pointercancel']) {
+  document.addEventListener(type,event => pressedPointers.delete(event.pointerId),true);
+}
+window.addEventListener('blur',() => pressedPointers.clear());
 
 function add(parent, tag, text = '', className = '') {
   const element = document.createElement(tag);
@@ -50,6 +60,7 @@ function populateMenu() {
   const id = activeDeckId();
   add($('my-decks'),'option','Выберите сохранённую').value = '';
   for(const deck of listDecks(byId)) add($('my-decks'),'option',deck.name).value = deck.id;
+  add($('starter-decks'),'option','Выберите готовую').value = '';
   for(const ruler of rulers){
     const group=add($('starter-decks'),'optgroup');group.label=ruler.name;
     starterPlans[ruler.id].forEach(([name],i)=>{add(group,'option',name).value=ruler.id+':'+i;});
@@ -78,17 +89,16 @@ function dialog(title) {
   return body;
 }
 function bindPreview(element, preview) {
+  element.classList.add('hold-preview');
   let timeout, origin, held = false;
   function stop() {
     clearTimeout(timeout);
-    holding = false;
     origin = null;
   }
   element.addEventListener('pointerdown',event => {
     if(event.button !== 0 || !event.isPrimary) return;
     held = false;
     origin = [event.clientX,event.clientY];
-    holding = true;
     timeout = setTimeout(() => { stop(); held = true; preview(); },420);
   });
   element.addEventListener('pointermove',event => {
@@ -96,14 +106,14 @@ function bindPreview(element, preview) {
   });
   for(const type of ['pointerup','pointercancel','pointerleave']) element.addEventListener(type,stop);
   element.addEventListener('click',event => {
-    if(held && event.detail) { event.stopImmediatePropagation(); held = false; }
+    if(held && event.detail) { event.preventDefault(); event.stopImmediatePropagation(); held = false; }
   },true);
-  element.addEventListener('contextmenu',event => { event.preventDefault(); stop(); held = true; preview(); });
+  element.addEventListener('contextmenu',event => event.preventDefault());
   element.addEventListener('keydown',event => {
     if(event.key === ' ' && !event.repeat) { event.preventDefault(); preview(); }
   });
 }
-function preview(id, unit, index, player) {
+function preview(id, unit, player) {
   const card = byId.get(id);
   if(!card) return;
   const body = dialog(player ? rulerName(player) : card.name);
@@ -124,12 +134,7 @@ function preview(id, unit, index, player) {
     const [cost,hp,def]=card.stats.split('/');
     add(detail,'p',`Цена ${cost} влияния · ОЗ ${hp} · Защита ${def}`);
   } else add(detail,'p',card.stats);
-  if(index !== undefined && state.hand[index] === id && active()) {
-    const choices = cardActions(index);
-    const list = add(detail,'div','','choice-list');
-    if(choices.slots.length) button(list,'Выбрать ячейку',() => { $('inspect').close(); selectSlot(index); });
-    renderChoices(list,choices.effects);
-  }
+
 }
 
 function showUnitEffects(parent,unit) {
@@ -262,19 +267,37 @@ function selectSlot(index) {
   drawTable();
   markHand();
 }
+function requiresUse(id) {
+  const card = byId.get(id);
+  return !!card?.spell_school || id.startsWith('Р-') && !card?.stats.includes('/');
+}
+function useMenu(title, slots, effects, index, confirmUse = false) {
+  const body = dialog(title);
+  if(slots.length) button(body,'Выбрать ячейку',() => { $('inspect').close(); selectSlot(index); });
+  if(confirmUse && effects.length === 1) {
+    button(body,'Использовать',() => choose(effects[0]));
+  } else if(confirmUse && effects.length > 1) {
+    button(body,'Использовать',event => {
+      event.currentTarget.remove();
+      renderChoices(add(body,'div','','choice-list'),effects);
+    });
+  } else renderChoices(add(body,'div','','choice-list'),effects);
+}
 function tapHand(id,index) {
   if(state.phase === 'mulligan' && !state.confirmed) { act('replace',{index}); return; }
-  if(!active()) { preview(id,undefined,index); return; }
+  if(!active()) return;
   const {slots,effects} = cardActions(index);
   attacker = null;
+  if(!slots.length && !effects.length) return;
+  if(requiresUse(id)) { useMenu(byId.get(id).name,slots,effects,index,true); return; }
   if(slots.length && !effects.length) {
     if(slots.length === 1) playAt(index,slots[0]);
     else if(selected === index) { selected = null; drawTable(); markHand(); }
     else selectSlot(index);
     return;
   }
-  if(!slots.length && effects.length === 1) { execute(effects[0]); return; }
-  preview(id,undefined,index);
+  if(!slots.length && effects.length === 1) { choose(effects[0]); return; }
+  useMenu(byId.get(id).name,slots,effects,index);
 }
 function execute(choice) {
   selected = null;
@@ -282,8 +305,51 @@ function execute(choice) {
   $('inspect').close();
   act(choice.action,choice.data);
 }
+function choose(choice) {
+  const {orderCards,...data} = choice.data;
+  if(!orderCards || !orderCards.length) {
+    execute({action:choice.action,data:orderCards ? {...data,mode:''} : data});
+    return;
+  }
+  const body = dialog(data.label);
+  const hint = add(body,'p','','order-hint');
+  hint.setAttribute('aria-live','polite');
+  const grid = add(body,'div','','card-list');
+  const order = [];
+  const takesFirst = data.kind === 'legacyFate';
+  const cards = orderCards.map((id,index) => {
+    const tile = button(grid,'',() => {
+      order.push(index);
+      update();
+    },'order-card');
+    art(tile,id);
+    add(tile,'span',byId.get(id)?.name || id);
+    const position = add(tile,'strong','','order-position');
+    return {tile,position};
+  });
+  const controls = add(body,'div','','order-controls');
+  button(controls,'Сбросить выбор',() => { order.length = 0; update(); });
+  const save = button(controls,'Подтвердить',() => execute({
+    action:choice.action,data:{...data,mode:order.join(',')}
+  }));
+  function update() {
+    const next = order.length;
+    const deckPosition = next + Number(!takesFirst);
+    hint.textContent = next === cards.length ? 'Порядок выбран' :
+      takesFirst && !next ? 'Выберите карту, которую хотите взять в руку.' :
+      deckPosition === 1 ? 'Выберите верхнюю карту.' : 'Выберите следующую карту сверху.';
+    cards.forEach(({tile,position},index) => {
+      const placed = order.indexOf(index);
+      tile.disabled = placed >= 0;
+      position.textContent = placed < 0 ? '' : takesFirst && placed === 0 ? 'В руку' : String(placed + Number(!takesFirst));
+      position.hidden = placed < 0;
+    });
+    save.disabled = next !== cards.length;
+  }
+  update();
+}
 function renderChoices(parent, choices) {
-  for(const choice of choices) button(parent,choice.data.label,() => execute(choice));
+  for(const choice of choices) button(parent,choice.data.label,() => choose(choice));
 }
 function markHand() {
   [...$('hand').children].forEach((card,i) => card.classList.toggle('chosen',i === selected));
@@ -300,7 +366,7 @@ function drawHand() {
     b.setAttribute('aria-label',name+' · Пробел для просмотра');
     art(b,id);
     add(b,'span',name,'card-label');
-    bindPreview(b,() => preview(id,undefined,index));
+    bindPreview(b,() => preview(id));
   }
   markHand();
   hand.scrollLeft = scroll;
@@ -356,7 +422,7 @@ function drawPlayer(parent, index, targets) {
   for(let slot = 0; slot < player.territories; slot++) {
     const building = player.buildings?.[slot];
     const key = index+':building:'+slot;
-    const b = button(lands,building ? '' : String(slot+1),building && (() => attacker && targets.has(key) ? hit(key) : preview(building.id,building)),'territory');
+    const b = button(lands,building ? '' : String(slot+1),attacker && targets.has(key) ? () => hit(key) : null,'territory');
     if(building) {
       art(b,building.id);
       add(b,'span',building.hp+'♥ '+building.def+'⛨','unit-stats');
@@ -375,10 +441,6 @@ function drawPlayer(parent, index, targets) {
       const key = index+':'+row+':'+slot;
       const canAttack=own&&active()&&!!state.options?.attacks?.[row+':'+slot]?.length;
       const powers=own ? unitPowers(row,slot) : [];
-      function inspectUnit(){
-        preview(unit.id,unit);
-        if(powers.length) renderChoices(add(dialog-body,'div','','choice-list'),powers.map(data=>({action:'extra',data})));
-      }
       const b = button(rank,unit ? '' : (row === 'front' ? 'Перед.' : 'Задн.'),() => {
         if(targets.has(key)) {
           if(attacker) hit(key);
@@ -388,9 +450,8 @@ function drawPlayer(parent, index, targets) {
           selected = null;
           drawTable();
           markHand();
-        } else if(unit) {
-          inspectUnit();
-          if(powers.length) renderChoices(add($('dialog-body'),'div','','choice-list'),powers.map(data=>({action:'extra',data})));
+        } else if(powers.length) {
+          useMenu(byId.get(unit.id).name,[],powers.map(data=>({action:'extra',data})));
         }
       },'slot');
       b.dataset.position=key;
@@ -410,7 +471,7 @@ function drawPlayer(parent, index, targets) {
           b.setAttribute('aria-label',b.getAttribute('aria-label')+(canAttack?' · доступна атака':'')+(powers.length?' · доступна способность':''));
         }
         add(b,'span',unit.atk+'⚔ '+unit.hp+'♥ '+unit.def+'⛨','unit-stats');
-        bindPreview(b,inspectUnit);
+        bindPreview(b,() => preview(unit.id,unit));
       }
     }
   }
@@ -418,7 +479,7 @@ function drawPlayer(parent, index, targets) {
   const name = add(ruler,'span',rulerName(player));
   name.title = player.name+(own ? ' · Вы' : '');
   const key = index+':ruler:0';
-  const b = button(ruler,'',() => attacker && targets.has(key) ? hit(key) : preview(player.ruler,undefined,undefined,player),'ruler');
+  const b = button(ruler,'',attacker && targets.has(key) ? () => hit(key) : null,'ruler');
   b.dataset.position=key;
   b.classList.toggle('power-ready',own&&!!state.options?.ruler?.enabled);
   b.setAttribute('aria-label',rulerName(player)+' · ОЗ '+player.hp+' · Защита '+player.rulerDefense);
@@ -426,10 +487,8 @@ function drawPlayer(parent, index, targets) {
   art(b,player.ruler);
   add(b,'span',player.hp+'♥ '+player.rulerDefense+'⛨','unit-stats');
   if(player.morgulFace) b.title = player.morgulFace;
-  const values = 'З '+player.gold+' · М '+player.mana+' · В '+player.faith+' · И '+player.influence;
-  const info = add(ruler,'span',values,'resources');
-  info.title = Object.entries(resources).map(([key,name]) => name+' '+player[key]).join(' · ')+(player.morgulFace ? ' · '+player.morgulFace : '');
-  bindPreview(b,() => preview(player.ruler,undefined,undefined,player));
+  if(!own) renderResources(add(ruler,'div','','resource-list opponent-resources'),player);
+  bindPreview(b,() => preview(player.ruler,undefined,player));
 }
 function hit(key) {
   const [target,targetRow,targetSlot] = key.split(':');
@@ -451,7 +510,7 @@ function drawTable() {
   const controls = add(root,'div','','controls');
   if(state.dragon) {
     const legal = targets.has('-1:dragon:0');
-    const b = button(controls,'Дракон '+state.dragon.hp+'♥',() => legal ? hit('-1:dragon:0') : preview('T-20',{hp:state.dragon.hp,maxHp:24,def:state.dragon.def}),'dragon-card');
+    const b = button(controls,'Дракон '+state.dragon.hp+'♥',legal ? () => hit('-1:dragon:0') : null,'dragon-card');
     art(b,'T-20');
     bindPreview(b,() => preview('T-20',{hp:state.dragon.hp,maxHp:24,def:state.dragon.def}));
     b.dataset.position='-1:dragon:0';
@@ -476,6 +535,32 @@ function drawTable() {
     const body = dialog('Журнал событий');
     for(const message of (state.log || []).slice(-24)) add(body,'p',message);
   });
+}
+function renderResources(parent, player) {
+  parent.replaceChildren();
+  for(const [key,name] of Object.entries(resources)) {
+    const amount = key === 'mana' ? player.mana+'/'+player.manaLimit : String(player[key]);
+    const badge = add(parent,'span','','resource resource-'+key);
+    badge.title = name+' '+amount;
+    const icon = add(badge,'span',resourceIcons[key],'resource-icon');
+    icon.setAttribute('aria-hidden','true');
+    const label = add(badge,'span',name+' ','resource-name');
+    if(parent.id !== 'my-resources') label.classList.add('sr-only');
+    add(badge,'strong',amount);
+  }
+}
+function openDeck() {
+  const {deckCount} = state.players[state.me];
+  const body = dialog('Колода · '+deckCount);
+  const contents = state.deckContents || [];
+  if(!contents.length) { add(body,'p','В колоде не осталось карт.'); return; }
+  const list = add(body,'div','','card-list');
+  for(const [id,count] of contents) {
+    const tile = button(list,'',null,'order-card');
+    art(tile,id);
+    add(tile,'span',(byId.get(id)?.name || id)+' ×'+count);
+    bindPreview(tile,() => preview(id));
+  }
 }
 function draw(s) {
   const next = JSON.stringify(s);
@@ -505,8 +590,10 @@ function draw(s) {
   $('confirm').hidden = s.phase !== 'mulligan' || s.confirmed;
   $('confirm').textContent = 'Утвердить руку · замен: '+s.attempts;
   $('discard').hidden = $('deck').hidden = !playing;
+  $('my-resources').hidden = !playing;
   if(playing) {
     const me = s.players[s.me], discard = me.discard || [];
+    renderResources($('my-resources'),me);
     for(const [id,label,count] of [['discard','Сброс',discard.length],['deck','Колода',me.deckCount]]) {
       const pile = $(id);
       pile.replaceChildren();
@@ -517,17 +604,25 @@ function draw(s) {
     $('discard').onclick = () => {
       const body = dialog('Сброс · '+discard.length);
       const list = add(body,'div','','discard-list');
-      for(const id of discard.toReversed()) art(button(list,'',() => preview(id)),id);
+      for(const id of discard.toReversed()) {
+        const tile = button(list,'',null);
+        art(tile,id);
+        bindPreview(tile,() => preview(id));
+      }
     };
-    $('deck').onclick = () => add(dialog('Колода'),'p','Осталось карт: '+me.deckCount);
   }
   drawTable();
   drawHand();
   animateAttacks(s.attackAnimations||[],sameRoom);
 }
 async function act(action, data = {}) {
-  if(leaving || busy || (action === 'state' && holding)) return;
-  busy = true;
+  if(leaving) return;
+  if(busy) {
+    if(busy === 'state' && action !== 'state' && !pendingAction) pendingAction = {action,data};
+    return;
+  }
+  if(action === 'state' && pressedPointers.size) return;
+  busy = action;
   try {
     const response = await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...session,action,...data})});
     const next = await response.json();
@@ -535,16 +630,28 @@ async function act(action, data = {}) {
     if(!response.ok) throw Error(next.error);
     session = {code:next.code,token:next.token};
     sessionStorage.setItem('kk-session',JSON.stringify(session));
-    if(action !== 'state' || !holding) draw(next);
-    if(action !== 'state') $('error').textContent = $('entry-error').textContent = '';
+    if(action !== 'state' || !pressedPointers.size && !pendingAction) draw(next);
+    if(action !== 'state' || $('error').dataset.pollError) {
+      $('error').textContent = $('entry-error').textContent = '';
+      delete $('error').dataset.pollError;
+    }
   } catch(error) {
     $($('room').hidden ? 'entry-error' : 'error').textContent = error.message;
+    if(action === 'state') $('error').dataset.pollError = 'true';
+    else delete $('error').dataset.pollError;
     if(action === 'state' && error.message === 'Сессия не найдена') {
       session = null;
       sessionStorage.removeItem('kk-session');
       location.reload();
     }
-  } finally { busy = false; }
+  } finally {
+    busy = false;
+    if(pendingAction) {
+      const next = pendingAction;
+      pendingAction = undefined;
+      act(next.action,next.data);
+    }
+  }
 }
 $('create').onclick = () => act('create',{name:$('name').value,capacity:Number($('capacity').value)});
 $('join').onclick = () => act('join',{name:$('name').value,code:$('code').value.trim()});
@@ -555,10 +662,16 @@ $('ready').onclick = () => {
 $('start').onclick = () => act('start');
 $('confirm').onclick = () => act('confirm');
 $('leave').onclick = () => { leaving = true; session = null; sessionStorage.removeItem('kk-session'); location.reload(); };
+bindPreview($('deck'),openDeck);
 $('dialog-close').onclick = () => $('inspect').close();
-$('my-decks').onchange = () => { selectDeck($('my-decks').value); updateDeckStatus(); };
-$('use-starter').onclick = () => {
-  selectDeck('starter:'+$('starter-decks').value);
+$('my-decks').onchange = () => {
+  selectDeck($('my-decks').value);
+  $('starter-decks').value = '';
+  updateDeckStatus();
+};
+$('starter-decks').onchange = () => {
+  const deck = $('starter-decks').value;
+  selectDeck(deck ? 'starter:'+deck : '');
   $('my-decks').value = '';
   updateDeckStatus();
 };
