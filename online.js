@@ -8,7 +8,7 @@ const byId = new Map(cards.map(card => [card.id,card]));
 let session = JSON.parse(sessionStorage.getItem('kk-session') || 'null');
 const resourceIcons = {gold:'🪙',mana:'✦',faith:'☀',influence:'♛'};
 let state, snapshot, leaving = false, busy = false, selected = null, attacker = null;
-let pendingAction;
+let pendingAction, observedOpponent;
 const pressedPointers = new Set();
 document.addEventListener('pointerdown',event => {
   if(event.target.closest('button')) pressedPointers.add(event.pointerId);
@@ -558,6 +558,7 @@ function drawPlayer(parent, index, targets) {
   if(player.morgulFace) b.title = player.morgulFace;
   if(!own) renderResources(add(ruler,'div','','resource-list opponent-resources'),player);
   bindPreview(b,() => preview(player.ruler,undefined,player));
+  return board;
 }
 function hit(key) {
   const [target,targetRow,targetSlot] = key.split(':');
@@ -571,10 +572,36 @@ function drawTable() {
   if(!$('room').classList.contains('playing')) return;
   const {options = {}, players, me, phase} = state;
   const targets = new Set(active() ? attacker ? options.attacks?.[attacker.row+':'+attacker.slot] : options.plays?.[selected] : []);
-  const field = add(root,'div','','field');
+  const fivePlayers = players.length === 5;
+  const field = add(root,'div','','field'+(fivePlayers ? ' five-player' : ''));
   field.style.setProperty('--opponents',players.length-1);
   const opponents = add(field,'div','','opponents');
-  for(const index of players.keys()) if(index !== me) drawPlayer(opponents,index,targets);
+  const seats = [...players.keys()].filter(index => index !== me);
+  if(fivePlayers) {
+    const picker = add(opponents,'div','','opponent-picker');
+    picker.setAttribute('role','group');
+    picker.setAttribute('aria-label','Поле соперника');
+    const views = seats.map(index => {
+      const player = players[index];
+      const control = button(picker,player.name,() => showOpponent(index));
+      control.title = player.name+' · '+rulerName(player);
+      const legal = [...targets].some(key => key.startsWith(index+':'));
+      control.classList.toggle('legal',legal);
+      if(legal) control.setAttribute('aria-label',player.name+' · есть цель для атаки');
+      return {index,control,board:drawPlayer(opponents,index,targets)};
+    });
+    function showOpponent(index) {
+      observedOpponent = index;
+      for(const view of views) {
+        const visible = view.index === index;
+        view.control.setAttribute('aria-pressed',String(visible));
+        view.board.classList.toggle('observed',visible);
+      }
+    }
+    showOpponent(observedOpponent ?? (state.turn !== me ? state.turn : seats.find(index => players[index].hp>0) ?? seats[0]));
+  } else {
+    for(const index of seats) drawPlayer(opponents,index,targets);
+  }
   drawPlayer(field,me,targets);
   const controls = add(root,'div','','controls');
   if(state.dragon) {
@@ -652,6 +679,7 @@ function draw(s) {
     if($('inspect').open) $('inspect').close();
   }
   const sameRoom=state?.code===s.code;
+  if(!sameRoom || state.turn !== s.turn) observedOpponent = undefined;
   const lastRoll = sameRoom ? state.diceResults?.at(-1)?.sequence ?? 0 : Infinity;
   state = s;
   snapshot = next;
